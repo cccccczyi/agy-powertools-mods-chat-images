@@ -1,0 +1,13 @@
+{
+  "name": "agy-powertools-mods-chat-images",
+  "displayName": "会话文件墙",
+  "version": "1.1.2",
+  "author": {
+    "name": "ziyi-cai",
+    "url": "https://github.com/ziyi-cai"
+  },
+  "homepage": "https://github.com/ziyi-cai/agy-powertools-mods-chat-images",
+  "repository": "https://github.com/ziyi-cai/agy-powertools-mods-chat-images",
+  "logo": "assets/logo.svg",
+  "description": "汇总当前会话中的图片、安装包/压缩包、代码与文档资源，支持顶栏快捷文件墙抽屉、图文预览、源码查看、定位原消息与打开本地文件夹。"
+}
