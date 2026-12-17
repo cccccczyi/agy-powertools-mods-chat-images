@@ -19,14 +19,14 @@
 
 ```powershell
 # Windows PowerShell
-git clone https://github.com/ziyi-cai/agy-powertools-mods-chat-images.git
+git clone https://github.com/cccccczyi/agy-powertools-mods-chat-images.git
 cd agy-powertools-mods-chat-images
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 ```bash
 # macOS / Linux
-git clone https://github.com/ziyi-cai/agy-powertools-mods-chat-images.git
+git clone https://github.com/cccccczyi/agy-powertools-mods-chat-images.git
 cd agy-powertools-mods-chat-images
 sh ./install.sh
 ```
@@ -34,7 +34,7 @@ sh ./install.sh
 ### 方式二：通过 `agy` CLI 安装
 
 ```bash
-agy plugin install https://github.com/ziyi-cai/agy-powertools-mods-chat-images
+agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 ```
 
 > 提示：顶栏悬浮文件墙通过本地调试接口挂载，请确保客户端以 `--remote-debugging-port=0` 启动（`agy-powertools` 默认已自动配置）。

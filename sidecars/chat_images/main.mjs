@@ -20,7 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(getAppDataDir(), 'plugin_data', 'agy-powertools-mods-chat-images');
 const PID_FILE = join(DATA_DIR, 'sidecar.pid');
 const IS_MANAGED_SIDECAR = Boolean(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT);
-const VERSION = JSON.parse(readFileSync(new URL('../../plugin.json', import.meta.url), 'utf8')).version || '1.1.2';
+const VERSION = JSON.parse(readFileSync(new URL('../../plugin.json', import.meta.url), 'utf8')).version || '1.1.3';
 const API_TOKEN = randomBytes(24).toString('hex');
 
 try {
