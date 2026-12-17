@@ -1,0 +1,50 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run unit tests
+        run: node --test tests/scanner.test.mjs
+
+      - name: Build and publish release if tag missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./plugin.json').version")"
+          TAG="v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists, skipping release."
+            exit 0
+          fi
+
+          PKG_NAME="agy-powertools-mods-chat-images-${TAG}"
+          STAGE_DIR="$(mktemp -d)"
+          mkdir -p "${STAGE_DIR}/${PKG_NAME}"
+          cp -R plugin.json README.md LICENSE install.ps1 install.sh assets sidecars "${STAGE_DIR}/${PKG_NAME}/"
+          (cd "${STAGE_DIR}" && zip -r "${GITHUB_WORKSPACE}/${PKG_NAME}.zip" "${PKG_NAME}")
+          sha256sum "${PKG_NAME}.zip" > "${PKG_NAME}.zip.sha256"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" -m "Release ${TAG}"
+          git push origin "${TAG}"
+
+          gh release create "${TAG}" \
+            "${PKG_NAME}.zip" \
+            "${PKG_NAME}.zip.sha256" \
+            --title "${TAG}" \
+            --notes "Release ${TAG}: 会话文件墙 (Chat File Wall) 伴生插件，支持当前会话图片、安装包/压缩包、代码与文档汇总预览、消息定位与本地目录高亮。"
