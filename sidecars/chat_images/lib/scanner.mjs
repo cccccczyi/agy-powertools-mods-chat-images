@@ -184,41 +184,68 @@ function tryResolveLocalRef(raw) {
   }
 }
 
-export function extractTranscriptFileRefs(cid, opts = {}) {
+function extractCleanUserTitle(rawContent) {
+  let s = String(rawContent || '');
+  const reqMatch = s.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/i);
+  if (reqMatch) s = reqMatch[1];
+  s = s.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\[Attachment:[^\]]*\]/gi, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  return s.length > 28 ? `${s.slice(0, 28)}...` : s;
+}
+
+function collectPathsFromArgs(args, addRef) {
+  if (!args || typeof args !== 'object') return;
+  for (const key of ['Path', 'TargetFile', 'AbsolutePath', 'OutputFile', 'ArtifactPath', 'path']) {
+    if (typeof args[key] === 'string' && args[key]) addRef(args[key]);
+  }
+  for (const arrKey of ['paths', 'Paths', 'files', 'Files']) {
+    if (Array.isArray(args[arrKey])) {
+      for (const v of args[arrKey]) {
+        if (typeof v === 'string' && v) addRef(v);
+      }
+    }
+  }
+  if (Array.isArray(args.edits)) {
+    for (const ed of args.edits) {
+      if (typeof ed?.path === 'string' && ed.path) addRef(ed.path);
+    }
+  }
+  if (Array.isArray(args.queries)) {
+    for (const q of args.queries) {
+      if (typeof q?.path === 'string' && q.path) addRef(q.path);
+    }
+  }
+}
+
+function extractTranscriptData(cid, opts = {}) {
   const realConv = resolveSafeConversationDir(cid, opts);
-  if (!realConv) return [];
+  if (!realConv) return { title: '', refs: [] };
   const logPath = join(realConv, '.system_generated', 'logs', 'transcript.jsonl');
-  if (!existsSync(logPath)) return [];
+  if (!existsSync(logPath)) return { title: '', refs: [] };
 
   let st;
   try {
     st = statSync(logPath);
-    if (st.size > 16 * 1024 * 1024) return [];
+    if (st.size > 16 * 1024 * 1024) return { title: '', refs: [] };
   } catch {
-    return [];
+    return { title: '', refs: [] };
   }
 
   const sig = `${Math.round(st.mtimeMs)}:${st.size}`;
   const cached = transcriptRefCache.get(realConv);
   if (cached && cached.sig === sig) {
-    return cached.refs;
+    return cached.data;
   }
 
   let text = '';
-  try { text = readFileSync(logPath, 'utf8'); } catch { return []; }
+  try { text = readFileSync(logPath, 'utf8'); } catch { return { title: '', refs: [] }; }
 
-  const found = [];
-  const seen = new Set();
-  const addRef = raw => {
-    const abs = tryResolveLocalRef(raw);
-    if (!abs) return;
-    const key = normalizePathKey(abs);
-    if (seen.has(key)) return;
-    seen.add(key);
-    found.push(abs);
-  };
+  let title = '';
+  let seq = 0;
+  const refMap = new Map();
 
-  const scanTextForLinks = str => {
+  const scanTextForLinks = (str, addRef) => {
     if (!str || typeof str !== 'string') return;
     for (const m of str.matchAll(/file:\/\/\/[^\s"'`<>()\]]+/gi)) {
       addRef(m[0]);
@@ -232,22 +259,45 @@ export function extractTranscriptFileRefs(cid, opts = {}) {
     if (!line.trim()) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
+    const parsedTime = obj.created_at ? Date.parse(obj.created_at) : 0;
+    const eventTimeMs = Number.isFinite(parsedTime) && parsedTime > 0 ? Math.round(parsedTime) : 0;
+    const addRef = raw => {
+      const abs = tryResolveLocalRef(raw);
+      if (!abs) return;
+      const key = normalizePathKey(abs);
+      seq += 1;
+      const prev = refMap.get(key);
+      refMap.set(key, {
+        absPath: abs,
+        eventTimeMs: Math.max(prev?.eventTimeMs || 0, eventTimeMs),
+        refSeq: seq
+      });
+    };
+
     if (obj.type === 'PLANNER_RESPONSE') {
-      scanTextForLinks(obj.content);
+      scanTextForLinks(obj.content, addRef);
       if (Array.isArray(obj.tool_calls)) {
         for (const tc of obj.tool_calls) {
-          const args = tc?.args || {};
-          if (args.Path) addRef(String(args.Path));
-          if (args.TargetFile) addRef(String(args.TargetFile));
+          collectPathsFromArgs(tc?.args, addRef);
         }
       }
     } else if (obj.type === 'USER_INPUT') {
-      scanTextForLinks(obj.content);
+      if (!title) title = extractCleanUserTitle(obj.content);
+      scanTextForLinks(obj.content, addRef);
     }
   }
 
-  setBoundedCache(transcriptRefCache, realConv, { sig, refs: found });
-  return found;
+  const data = { title, refs: [...refMap.values()] };
+  setBoundedCache(transcriptRefCache, realConv, { sig, data });
+  return data;
+}
+
+export function extractTranscriptFileRefs(cid, opts = {}) {
+  return extractTranscriptData(cid, opts).refs.map(r => r.absPath);
+}
+
+export function extractConversationTitle(cid, opts = {}) {
+  return extractTranscriptData(cid, opts).title;
 }
 
 export function scanConversationResources(cid, opts = {}) {
@@ -267,7 +317,7 @@ export function scanConversationResources(cid, opts = {}) {
   const items = [];
   const seenAbs = new Set();
 
-  const pushFile = (abs, source, relPath = '') => {
+  const pushFile = (abs, source, relPath = '', meta = {}) => {
     const key = normalizePathKey(abs);
     if (seenAbs.has(key)) return;
     let st;
@@ -278,6 +328,11 @@ export function scanConversationResources(cid, opts = {}) {
     if (kind === 'other' && source === 'ref') return;
     if (name.startsWith('.') && source !== 'upload') return;
     if (name.endsWith('.metadata.json') || name.includes('.resolved')) return;
+
+    const mtimeMs = Math.round(st.mtimeMs);
+    const sortTimeMs = source === 'ref'
+      ? Math.max(mtimeMs, meta.eventTimeMs || 0)
+      : mtimeMs;
 
     seenAbs.add(key);
     items.push({
@@ -291,7 +346,9 @@ export function scanConversationResources(cid, opts = {}) {
       folderHint: formatFolderHint(abs, realConv),
       previewable: isTextPreviewable(kind, name),
       size: st.size,
-      mtimeMs: Math.round(st.mtimeMs)
+      mtimeMs,
+      sortTimeMs,
+      refSeq: meta.refSeq || 0
     });
   };
 
@@ -321,13 +378,13 @@ export function scanConversationResources(cid, opts = {}) {
   walk(realConv, '', 0);
 
   if (includeRefs) {
-    const refs = extractTranscriptFileRefs(cid, opts);
-    for (const abs of refs) {
-      pushFile(abs, 'ref', '');
+    const { refs } = extractTranscriptData(cid, opts);
+    for (const ref of refs) {
+      pushFile(ref.absPath, 'ref', '', { eventTimeMs: ref.eventTimeMs, refSeq: ref.refSeq });
     }
   }
 
-  items.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
+  items.sort((a, b) => a.sortTimeMs - b.sortTimeMs || a.refSeq - b.refSeq || a.name.localeCompare(b.name));
   let uploadIdx = 0;
   let artifactIdx = 0;
   for (const item of items) {
@@ -347,6 +404,23 @@ export function resolveAuthorizedResource(cid, idOrRel, opts = {}) {
   return found;
 }
 
+function trimIncompleteUtf8Tail(buf) {
+  let i = buf.length - 1;
+  let cont = 0;
+  while (i >= 0 && cont < 3 && (buf[i] & 0xc0) === 0x80) {
+    cont += 1;
+    i -= 1;
+  }
+  if (i < 0) return buf;
+  const lead = buf[i];
+  if ((lead & 0x80) === 0) return buf;
+  let need = 1;
+  if ((lead & 0xe0) === 0xc0) need = 2;
+  else if ((lead & 0xf0) === 0xe0) need = 3;
+  else if ((lead & 0xf8) === 0xf0) need = 4;
+  return (buf.length - i) < need ? buf.subarray(0, i) : buf;
+}
+
 export function readSafeTextPreview(absPath, maxBytes = 256 * 1024) {
   try {
     const st = statSync(absPath);
@@ -359,11 +433,16 @@ export function readSafeTextPreview(absPath, maxBytes = 256 * 1024) {
     } finally {
       closeSync(fd);
     }
-    const text = buf.toString('utf8');
+    if (buf.includes(0)) {
+      return { ok: false, binary: true, error: 'BINARY_FILE', size: st.size };
+    }
+    const truncated = st.size > maxBytes;
+    const safeBuf = truncated ? trimIncompleteUtf8Tail(buf) : buf;
+    const text = safeBuf.toString('utf8');
     return {
       ok: true,
       text,
-      truncated: st.size > maxBytes,
+      truncated,
       size: st.size
     };
   } catch (err) {
@@ -401,9 +480,10 @@ export function listRecentImageConversations({ limit = 24, env = process.env, ho
     const c = candidates[i];
     const res = scanConversationResources(c.cid, { env, home, includeRefs: true });
     if (res.length === 0) continue;
-    const latestMtime = res.reduce((m, x) => Math.max(m, x.mtimeMs), c.mtimeMs);
+    const latestMtime = res.reduce((m, x) => Math.max(m, x.sortTimeMs || x.mtimeMs), c.mtimeMs);
     out.push({
       cid: c.cid,
+      title: extractConversationTitle(c.cid, { env, home }),
       count: res.length,
       imageCount: res.filter(x => x.kind === 'image').length,
       packageCount: res.filter(x => x.kind === 'package').length,

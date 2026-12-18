@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
+import { buildInjectScript } from '../sidecars/chat_images/lib/ui-inject.mjs';
 import {
   classifyResourceKind,
+  extractConversationTitle,
   isValidCid,
+  listRecentImageConversations,
   readSafeTextPreview,
   resolveSafeImageFile,
   scanConversationResources
@@ -26,6 +30,20 @@ test('isValidCid rejects traversal and malformed ids', () => {
   assert.equal(isValidCid('3f070c07-29cb-43d8-88a4-bf2ccec1bd4f'), true);
   assert.equal(isValidCid('../../config'), false);
   assert.equal(isValidCid('abc'), false);
+});
+
+test('isChatTargetUrl matches http and https loopback chat pages only', () => {
+  assert.equal(isChatTargetUrl('http://127.0.0.1:62834/c/3f070c07?project=x'), true);
+  assert.equal(isChatTargetUrl('https://127.0.0.1:45124/c/conv-mods'), true);
+  assert.equal(isChatTargetUrl('https://localhost:3000/c/12345678'), true);
+  assert.equal(isChatTargetUrl('https://example.com/c/12345678'), false);
+  assert.equal(isChatTargetUrl('http://127.0.0.1:62834/settings'), false);
+});
+
+test('buildInjectScript outputs syntactically valid JS without broken regex escapes', () => {
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.0' });
+  assert.doesNotThrow(() => new Function(script));
+  assert.ok(script.includes(String.raw`rgba?\((\d+),\s*(\d+),\s*(\d+)`));
 });
 
 test('scanConversationResources and resolveSafeImageFile confine paths safely', () => {
@@ -53,6 +71,78 @@ test('scanConversationResources and resolveSafeImageFile confine paths safely', 
     const pv = readSafeTextPreview(join(brain, 'scratch', 'build.ps1'));
     assert.equal(pv.ok, true);
     assert.equal(pv.text, 'Write-Output 1');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readSafeTextPreview rejects binary files and avoids split UTF-8 tails', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-pv-'));
+  try {
+    const binFile = join(root, 'fake.dat');
+    writeFileSync(binFile, Buffer.from([0x41, 0x42, 0x00, 0x43]));
+    const binRes = readSafeTextPreview(binFile);
+    assert.equal(binRes.ok, false);
+    assert.equal(binRes.binary, true);
+
+    const utfFile = join(root, 'zh.txt');
+    writeFileSync(utfFile, 'abc中文', 'utf8');
+    const cutRes = readSafeTextPreview(utfFile, 5);
+    assert.equal(cutRes.ok, true);
+    assert.equal(cutRes.truncated, true);
+    assert.equal(cutRes.text, 'abc');
+    assert.equal(cutRes.text.includes('\uFFFD'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('extractConversationTitle and transcript ref ordering use message timestamp and multi-arg tool calls', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-ref-'));
+  try {
+    const cid = 'conv-refs-87654321';
+    const brain = join(root, 'brain', cid);
+    const logs = join(brain, '.system_generated', 'logs');
+    const extDir = join(root, 'workspace');
+    mkdirSync(logs, { recursive: true });
+    mkdirSync(extDir, { recursive: true });
+
+    const newImg = join(brain, 'shot.png');
+    const oldScript = join(extDir, 'legacy-deploy.ps1');
+    writeFileSync(newImg, 'PNG');
+    writeFileSync(oldScript, 'Write-Output "ok"');
+    const t2020 = new Date('2020-01-01T00:00:00Z');
+    utimesSync(oldScript, t2020, t2020);
+    const tNewImg = new Date('2026-12-18T01:00:00Z');
+    utimesSync(newImg, tNewImg, tNewImg);
+
+    const lines = [
+      JSON.stringify({
+        type: 'USER_INPUT',
+        created_at: '2026-12-18T02:00:00Z',
+        content: '<USER_REQUEST>\n检查部署脚本是否正常\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nignore\n</ADDITIONAL_METADATA>'
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-18T03:00:00Z',
+        content: 'Checked deployment script.',
+        tool_calls: [{ name: 'batch', args: { paths: [oldScript] } }]
+      })
+    ].join('\n');
+    writeFileSync(join(logs, 'transcript.jsonl'), lines, 'utf8');
+
+    const env = { ANTIGRAVITY_APP_DATA_DIR: root };
+    assert.equal(extractConversationTitle(cid, { env }), '检查部署脚本是否正常');
+
+    const items = scanConversationResources(cid, { env, forceFresh: true });
+    assert.equal(items.length, 2);
+    assert.equal(items[0].name, 'shot.png');
+    assert.equal(items[1].name, 'legacy-deploy.ps1');
+    assert.ok(items[1].sortTimeMs >= Date.parse('2026-12-18T03:00:00Z'));
+
+    const convs = listRecentImageConversations({ env });
+    assert.equal(convs.length, 1);
+    assert.equal(convs[0].title, '检查部署脚本是否正常');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

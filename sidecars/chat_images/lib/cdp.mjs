@@ -82,7 +82,11 @@ function evalOnTarget(wsUrl, expression, timeoutMs = 3000) {
   });
 }
 
-export function createCdpInjector({ apiBase, token, version = '1.0.0' }) {
+export function isChatTargetUrl(url) {
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(url || ''));
+}
+
+export function createCdpInjector({ apiBase, token, version = '1.2.0' }) {
   let timer = null;
   let running = false;
   let inFlight = false;
@@ -101,7 +105,7 @@ export function createCdpInjector({ apiBase, token, version = '1.0.0' }) {
       if (!Array.isArray(targets)) return;
       lastConnected = true;
       const chatPages = targets.filter(
-        t => t && t.type === 'page' && t.webSocketDebuggerUrl && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(t.url || ''))
+        t => t && t.type === 'page' && t.webSocketDebuggerUrl && isChatTargetUrl(t.url)
       );
       const expr = buildInjectScript({ apiBase, token, version });
       for (const page of chatPages) {

@@ -1,9 +1,10 @@
-export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
+export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
   const cfg = JSON.stringify({ apiBase, token, version });
   return `(() => {
   const CFG = ${cfg};
   const EXT_ID = 'agy-powertools-mods-chat-images';
   const STATE_KEY = '__ptmodChatImagesState';
+  const LANG_STORAGE_KEY = 'ptmod-ci-lang';
   const prev = window[STATE_KEY];
   if (prev && prev.apiBase === CFG.apiBase && prev.token === CFG.token && prev.version === CFG.version && prev.active) {
     if (typeof prev.ensureMounted === 'function') prev.ensureMounted();
@@ -13,15 +14,134 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     try { prev.cleanup(); } catch {}
   }
 
+  function detectInitialLang() {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch {}
+    return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  const I18N = {
+    zh: {
+      drawerTitle: '当前会话文件墙',
+      btnTip: '当前会话文件墙 (Alt+I)',
+      newest: '最新在前',
+      oldest: '最早在前',
+      refresh: '刷新',
+      close: '关闭',
+      searchPh: '按文件名、扩展名或目录过滤…',
+      srcAll: '全部来源',
+      srcUpload: '上传',
+      srcArtifact: '产物',
+      srcScratch: '临时',
+      srcRef: '引用',
+      srcDom: '页面',
+      tabAll: '全部',
+      tabImage: '图片',
+      tabPackage: '安装包',
+      tabCode: '代码',
+      tabDoc: '文档',
+      tabOther: '其他',
+      noCid: '当前未进入具体会话页面，打开任意历史会话后即可查看该会话全部资源。',
+      loading: '正在加载当前会话文件…',
+      empty: '暂无匹配的图片、安装包或代码文件。',
+      actJump: '定位',
+      actJumpTip: '定位到对话中的对应位置',
+      actView: '查看',
+      actViewTip: '预览代码或文本内容',
+      actPath: '路径',
+      actPathTip: '复制文件完整路径',
+      actFolder: '文件夹',
+      actFolderTip: '在文件管理器中打开',
+      jumpMissing: '该历史项当前未渲染在页面 DOM 中，可直接预览或点「文件夹」。',
+      revealFail: '打开文件夹失败，请确认 sidecar 服务运行正常。',
+      copiedText: '已复制源码内容',
+      copiedPath: '已复制文件路径',
+      copyFail: '复制失败',
+      lbPrev: '上一张',
+      lbNext: '下一张',
+      lbJump: '定位消息',
+      lbFolder: '打开位置',
+      lbClose: '关闭 (Esc)',
+      pvLoading: '正在加载文件内容…',
+      pvBinary: '检测到二进制内容，无法以纯文本预览，可点击「打开位置」查看原文件。',
+      pvReadFail: '读取失败',
+      pvLoadFail: '加载失败',
+      pvTruncated: '\\n\\n... [仅预览前 256 KB，UTF-8 安全边界截断]',
+      pvFilterPh: '在文件内检索关键字…',
+      pvMatches: '{n} 处匹配',
+      pvNoMatch: '无匹配行',
+      pvCopyBody: '复制内容',
+      pvCopyPath: '复制路径',
+      langSwitch: 'EN'
+    },
+    en: {
+      drawerTitle: 'Chat File Wall',
+      btnTip: 'Chat File Wall (Alt+I)',
+      newest: 'Newest',
+      oldest: 'Oldest',
+      refresh: 'Refresh',
+      close: 'Close',
+      searchPh: 'Filter by name, ext, or folder…',
+      srcAll: 'All sources',
+      srcUpload: 'Upload',
+      srcArtifact: 'Artifact',
+      srcScratch: 'Scratch',
+      srcRef: 'Ref',
+      srcDom: 'Page',
+      tabAll: 'All',
+      tabImage: 'Images',
+      tabPackage: 'Packages',
+      tabCode: 'Code',
+      tabDoc: 'Docs',
+      tabOther: 'Other',
+      noCid: 'Open any conversation to inspect all of its images, installers, code, and docs.',
+      loading: 'Scanning conversation resources…',
+      empty: 'No matching images, packages, or source files.',
+      actJump: 'Jump',
+      actJumpTip: 'Scroll to message in conversation',
+      actView: 'View',
+      actViewTip: 'Preview source or text',
+      actPath: 'Path',
+      actPathTip: 'Copy full file path',
+      actFolder: 'Folder',
+      actFolderTip: 'Reveal in file manager',
+      jumpMissing: 'This historical item is not currently mounted in the DOM. Preview it or click "Folder".',
+      revealFail: 'Failed to open folder; ensure the sidecar service is running.',
+      copiedText: 'Source content copied',
+      copiedPath: 'File path copied',
+      copyFail: 'Copy failed',
+      lbPrev: 'Prev',
+      lbNext: 'Next',
+      lbJump: 'Locate',
+      lbFolder: 'Folder',
+      lbClose: 'Close (Esc)',
+      pvLoading: 'Loading file preview…',
+      pvBinary: 'Binary content detected; cannot preview as plain text. Click "Folder" to open locally.',
+      pvReadFail: 'Failed to read file',
+      pvLoadFail: 'Failed to load preview',
+      pvTruncated: '\\n\\n... [Preview capped at first 256 KB]',
+      pvFilterPh: 'Filter or find inside file…',
+      pvMatches: '{n} match(es)',
+      pvNoMatch: 'No matching lines',
+      pvCopyBody: 'Copy Text',
+      pvCopyPath: 'Copy Path',
+      langSwitch: '中'
+    }
+  };
+
   const state = {
     active: true,
     apiBase: CFG.apiBase,
     token: CFG.token,
     version: CFG.version,
+    lang: detectInitialLang(),
     cid: '',
     items: [],
     itemsSig: '',
     filter: 'all',
+    sourceFilter: 'all',
     search: '',
     sortDesc: true,
     drawerOpen: false,
@@ -37,6 +157,32 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     scrollToItem: null
   };
   window[STATE_KEY] = state;
+
+  function tr(key, vars) {
+    const dict = I18N[state.lang] || I18N.zh;
+    let s = dict[key] || I18N.zh[key] || key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        s = s.replace('{' + k + '}', String(v));
+      }
+    }
+    return s;
+  }
+
+  function detectThemeMode() {
+    try {
+      const bg = getComputedStyle(document.body).backgroundColor || '';
+      const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
+      if (m) {
+        const lum = 0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3]);
+        return lum >= 140 ? 'light' : 'dark';
+      }
+      if (document.body.classList.contains('dark') || document.documentElement.classList.contains('dark')) {
+        return 'dark';
+      }
+    } catch {}
+    return 'dark';
+  }
 
   const STYLE_ID = 'ptmod-ci-style';
   const BTN_ID = 'ptmod-ci-topbtn';
@@ -79,7 +225,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       '.ptmod-ci-btn:hover,.ptmod-ci-btn[data-open="1"]{opacity:1;background:color-mix(in srgb,var(--foreground,#fff) 10%,transparent);}',
       '.ptmod-ci-btn.ptmod-ci-fallback{position:fixed;top:11px;right:196px;z-index:2147483000;background:var(--card,#18181b);border:1px solid var(--border,rgba(255,255,255,.14));}',
       '.ptmod-ci-badge{position:absolute;top:1px;right:1px;min-width:14px;height:14px;padding:0 3px;border-radius:999px;background:var(--primary,#3b82f6);color:#fff;font-size:9.5px;font-weight:600;line-height:14px;text-align:center;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.35);}',
-      '.ptmod-ci-drawer{position:fixed;top:46px;right:14px;width:min(520px,calc(100vw - 28px));height:min(780px,calc(100vh - 64px));z-index:2147483500;display:flex;flex-direction:column;overscroll-behavior:contain;border-radius:12px;background:var(--card,var(--background,#14161a));color:var(--foreground,#f1f5f9);border:1px solid var(--border,rgba(255,255,255,.12));box-shadow:0 16px 42px rgba(0,0,0,.42);backdrop-filter:blur(16px);overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;}',
+      '.ptmod-ci-drawer{position:fixed;top:46px;right:14px;width:min(540px,calc(100vw - 28px));height:min(780px,calc(100vh - 64px));z-index:2147483500;display:flex;flex-direction:column;overscroll-behavior:contain;border-radius:12px;background:var(--card,var(--background,#14161a));color:var(--foreground,#f1f5f9);border:1px solid var(--border,rgba(255,255,255,.12));box-shadow:0 16px 42px rgba(0,0,0,.42);backdrop-filter:blur(16px);overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;}',
       '.ptmod-ci-hdr{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.1));}',
       '.ptmod-ci-title{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;min-width:0;}',
       '.ptmod-ci-sub{font-size:11px;color:var(--muted-foreground,#94a3b8);font-weight:400;}',
@@ -89,9 +235,10 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       '.ptmod-ci-tabs{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px 6px;flex-wrap:wrap;}',
       '.ptmod-ci-tab{border:1px solid var(--border,rgba(255,255,255,.12));background:transparent;color:var(--muted-foreground,#94a3b8);border-radius:999px;padding:3px 9px;font-size:11.5px;cursor:pointer;}',
       '.ptmod-ci-tab[data-active="1"]{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff;}',
-      '.ptmod-ci-search-wrap{flex:0 0 auto;padding:0 12px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
-      '.ptmod-ci-search{width:100%;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:color-mix(in srgb,var(--foreground,#fff) 4%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:12px;outline:none;box-sizing:border-box;}',
-      '.ptmod-ci-search:focus{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-search-wrap{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 12px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
+      '.ptmod-ci-search{flex:1;min-width:0;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:color-mix(in srgb,var(--foreground,#fff) 4%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:12px;outline:none;box-sizing:border-box;}',
+      '.ptmod-ci-search:focus,.ptmod-ci-srcsel:focus,.ptmod-ci-pv-filter:focus{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-srcsel{flex:0 0 auto;height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:var(--card,#1e293b);color:var(--foreground,#f1f5f9);font:inherit;font-size:11.5px;outline:none;cursor:pointer;}',
       '.ptmod-ci-body{flex:1 1 auto;min-height:0;padding:10px 12px;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:10px;}',
       '.ptmod-ci-empty{grid-column:1 / -1;padding:28px 12px;text-align:center;color:var(--muted-foreground,#94a3b8);font-size:12px;line-height:1.6;}',
       '.ptmod-ci-card{display:flex;flex-direction:column;min-height:190px;border-radius:9px;border:1px solid var(--border,rgba(255,255,255,.1));background:color-mix(in srgb,var(--foreground,#fff) 3%,transparent);overflow:hidden;transition:border-color .14s ease;}',
@@ -103,17 +250,23 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       '.ptmod-ci-ext.package{background:rgba(245,158,11,.22);color:#fcd34d;border-color:rgba(251,191,36,.35);}',
       '.ptmod-ci-ext.doc{background:rgba(16,185,129,.22);color:#6ee7b7;border-color:rgba(52,211,153,.35);}',
       '.ptmod-ci-ext.other{background:rgba(148,163,184,.22);color:#cbd5e1;border-color:rgba(148,163,184,.35);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-thumb-wrap,[data-ptmod-theme="light"] .ptmod-ci-file-visual{background:rgba(15,23,42,.05);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ext{background:rgba(79,70,229,.12);color:#3730a3;border-color:rgba(79,70,229,.28);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ext.package{background:rgba(217,119,6,.13);color:#92400e;border-color:rgba(217,119,6,.3);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-srcsel{background:var(--background,#fff);}',
       '.ptmod-ci-folder{font-size:10.5px;color:var(--muted-foreground,#94a3b8);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.ptmod-ci-tag{position:absolute;top:6px;left:6px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:600;background:rgba(15,23,42,.78);color:#e2e8f0;backdrop-filter:blur(4px);}',
-      '.ptmod-ci-tag.upload{background:rgba(37,99,235,.85);color:#fff;}',
-      '.ptmod-ci-tag.artifact{background:rgba(16,185,129,.85);color:#fff;}',
-      '.ptmod-ci-tag.scratch{background:rgba(100,116,139,.85);color:#fff;}',
-      '.ptmod-ci-tag.ref{background:rgba(139,92,246,.85);color:#fff;}',
+      '.ptmod-ci-tag.upload{background:rgba(37,99,235,.88);color:#fff;}',
+      '.ptmod-ci-tag.artifact{background:rgba(5,150,105,.88);color:#fff;}',
+      '.ptmod-ci-tag.scratch{background:rgba(71,85,105,.88);color:#fff;}',
+      '.ptmod-ci-tag.ref{background:rgba(124,58,237,.88);color:#fff;}',
       '.ptmod-ci-meta{flex:0 0 auto;padding:7px 8px 4px;display:flex;flex-direction:column;gap:2px;}',
       '.ptmod-ci-name{font-size:11.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.ptmod-ci-info{font-size:10.5px;color:var(--muted-foreground,#94a3b8);display:flex;justify-content:space-between;gap:6px;}',
-      '.ptmod-ci-card-btns{flex:0 0 auto;padding:4px 8px 8px;display:flex;gap:5px;}',
-      '.ptmod-ci-act{flex:1;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--secondary,rgba(255,255,255,.06));color:var(--foreground,#f1f5f9);border-radius:6px;padding:4px 5px;font-size:11px;cursor:pointer;text-align:center;white-space:nowrap;}',
+      '.ptmod-ci-card-btns{flex:0 0 auto;padding:4px 7px 8px;display:flex;gap:4px;}',
+      '.ptmod-ci-act{flex:1;min-width:0;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--secondary,rgba(255,255,255,.06));color:var(--foreground,#f1f5f9);border-radius:6px;padding:4px 3px;font-size:10.5px;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.ptmod-ci-act:hover{border-color:var(--primary,#3b82f6);}',
       '.ptmod-ci-toast{flex:0 0 auto;padding:6px 12px;font-size:11.5px;background:color-mix(in srgb,var(--primary,#3b82f6) 14%,var(--card,#18181b));color:var(--foreground,#f1f5f9);border-top:1px solid var(--border,rgba(255,255,255,.1));}',
       '.ptmod-ci-float-toast{position:fixed;top:52px;right:18px;z-index:2147483645;max-width:360px;padding:8px 12px;border-radius:9px;font-size:12px;background:var(--card,#18181b);color:var(--foreground,#f1f5f9);border:1px solid var(--primary,#3b82f6);box-shadow:0 10px 28px rgba(0,0,0,.45);}',
@@ -122,12 +275,21 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       '.ptmod-ci-lb-img.zoomed{max-width:none;max-height:none;cursor:zoom-out;}',
       '.ptmod-ci-lb-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;overflow:auto;}',
       '.ptmod-ci-lb-bar{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;padding:8px 12px;border-radius:10px;background:rgba(20,22,28,.9);border:1px solid rgba(255,255,255,.14);color:#f8fafc;font-size:12px;}',
-      '.ptmod-ci-lb-btn{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;border-radius:6px;padding:4px 10px;font-size:11.5px;cursor:pointer;}',
-      '.ptmod-ci-lb-btn:hover{background:rgba(255,255,255,.18);}',
-      '.ptmod-ci-pv-box{width:min(860px,92vw);height:min(760px,86vh);display:flex;flex-direction:column;border-radius:12px;background:var(--card,#14161a);color:var(--foreground,#f1f5f9);border:1px solid var(--border,rgba(255,255,255,.16));box-shadow:0 20px 52px rgba(0,0,0,.6);overflow:hidden;}',
+      '.ptmod-ci-lb-btn{border:1px solid var(--border,rgba(255,255,255,.22));background:var(--secondary,rgba(255,255,255,.08));color:inherit;border-radius:6px;padding:4px 10px;font-size:11.5px;cursor:pointer;}',
+      '.ptmod-ci-lb-btn:hover{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-pv-box{width:min(880px,92vw);height:min(760px,86vh);display:flex;flex-direction:column;border-radius:12px;background:var(--card,#14161a);color:var(--foreground,#f1f5f9);border:1px solid var(--border,rgba(255,255,255,.16));box-shadow:0 20px 52px rgba(0,0,0,.6);overflow:hidden;}',
       '.ptmod-ci-pv-hdr{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.12));}',
       '.ptmod-ci-pv-path{font-size:11px;color:var(--muted-foreground,#94a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.ptmod-ci-pv-pre{flex:1 1 auto;min-height:0;margin:0;padding:12px 14px;overflow:auto;overscroll-behavior:contain;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;user-select:text;}',
+      '.ptmod-ci-pv-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
+      '.ptmod-ci-pv-filter{flex:1;height:26px;padding:0 9px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,.14));background:color-mix(in srgb,var(--foreground,#fff) 4%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:11.5px;outline:none;}',
+      '.ptmod-ci-pv-stat{font-size:11px;color:var(--muted-foreground,#94a3b8);white-space:nowrap;}',
+      '.ptmod-ci-pv-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 0;}',
+      '.ptmod-ci-pv-pre{margin:0;padding:4px 14px;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;user-select:text;}',
+      '.ptmod-ci-pv-line{display:flex;align-items:flex-start;padding:0 14px 0 8px;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;line-height:1.5;user-select:text;}',
+      '.ptmod-ci-pv-line:hover{background:color-mix(in srgb,var(--foreground,#fff) 4%,transparent);}',
+      '.ptmod-ci-pv-ln{flex:0 0 46px;padding-right:10px;text-align:right;color:var(--muted-foreground,#64748b);user-select:none;font-size:11px;}',
+      '.ptmod-ci-pv-lt{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;}',
+      '.ptmod-ci-mark{background:rgba(245,158,11,.35);color:inherit;border-radius:2px;padding:0 1px;}',
       '@keyframes ptmodCiPulse{0%,100%{outline:3px solid #3b82f6;box-shadow:0 0 0 6px rgba(59,130,246,.32);}50%{outline:3px solid #60a5fa;box-shadow:0 0 0 10px rgba(96,165,250,.15);}}',
       '.ptmod-ci-highlight{animation:ptmodCiPulse .75s ease 3;border-radius:8px;}'
     ].join('\\n');
@@ -181,6 +343,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     }
 
     const wantFull = normPath(item.displayPath || '');
+    const wantRel = normPath(item.relPath || '');
     const wantName = String(item.name || '').toLowerCase();
     const btns = [...document.querySelectorAll('button[title], a[href^="file:"]')].filter(el => !el.closest('[data-agy-ext-root]'));
     if (wantFull) {
@@ -193,6 +356,28 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       for (let i = btns.length - 1; i >= 0; i--) {
         const t = normPath(btns[i].getAttribute('title') || btns[i].textContent || '');
         if (t.endsWith('/' + wantName) || t === wantName) return btns[i];
+      }
+    }
+
+    // Fallback: match text/code elements mentioning exact path or filename
+    if (wantName && wantName.length >= 4) {
+      const nodes = [...document.querySelectorAll('code, a, span, p, li')].filter(
+        el => !el.closest('[data-agy-ext-root]') && !el.closest('[contenteditable="true"], form')
+      );
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const txt = String(nodes[i].textContent || '').trim();
+        if (!txt || txt.length > 420) continue;
+        const low = normPath(txt);
+        if ((wantFull && low.includes(wantFull)) || (wantRel && low.includes(wantRel)) || low === wantName) {
+          return nodes[i];
+        }
+      }
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const txt = String(nodes[i].textContent || '').trim();
+        if (!txt || txt.length > 260) continue;
+        if (normPath(txt).includes(wantName)) {
+          return nodes[i];
+        }
       }
     }
     return null;
@@ -220,6 +405,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       ft.setAttribute('data-agy-ext-root', EXT_ID);
       document.body.appendChild(ft);
     }
+    ft.setAttribute('data-ptmod-theme', detectThemeMode());
     ft.textContent = msg;
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => { ft.remove(); }, 3500);
@@ -228,7 +414,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
   function scrollToItem(item) {
     const target = findDomTarget(item);
     if (!target) {
-      showToast('该历史项当前未渲染在页面 DOM 中，可直接预览或点「打开位置」。');
+      showToast(tr('jumpMissing'));
       return false;
     }
     if (window.innerWidth < 1100 && state.drawerOpen) {
@@ -254,16 +440,16 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
         body: JSON.stringify({ cid: state.cid, id: item.id, relPath: item.relPath, displayPath: item.displayPath })
       });
     } catch {
-      showToast('打开文件夹失败，请确认 sidecar 服务运行正常。');
+      showToast(tr('revealFail'));
     }
   }
 
   async function copyText(txt, okMsg) {
     try {
       await navigator.clipboard.writeText(String(txt || ''));
-      showToast(okMsg || '已复制到剪贴板');
+      showToast(okMsg || tr('copiedText'));
     } catch {
-      showToast('复制失败');
+      showToast(tr('copyFail'));
     }
   }
 
@@ -274,11 +460,14 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     if (cidChanged) {
       state.search = '';
       state.filter = 'all';
+      state.sourceFilter = 'all';
       closeLightbox();
       closePreview();
       const drawer = document.getElementById(DRAWER_ID);
       const inp = drawer?.querySelector('.ptmod-ci-search');
       if (inp) inp.value = '';
+      const sel = drawer?.querySelector('.ptmod-ci-srcsel');
+      if (sel) sel.value = 'all';
       const body = drawer?.querySelector('.ptmod-ci-body');
       if (body) body.scrollTop = 0;
     }
@@ -311,7 +500,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       for (const d of domImgs) {
         if (d.isUserMedia && diskItems.some(x => x.source === 'upload')) continue;
         const cleanUrl = d.src.split('?')[0];
-        const guessName = cleanUrl.split('/').pop() || ('页面图片-' + (++extraIdx));
+        const guessName = cleanUrl.split('/').pop() || ('img-' + (++extraIdx));
         if (seenNames.has(guessName)) continue;
         diskItems.push({
           id: 'dom:' + (++extraIdx),
@@ -330,7 +519,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     } catch {
       nextItems = scanDomImages().map((d, idx) => ({
         id: 'dom:' + idx,
-        name: d.alt || ('图片 ' + (idx + 1)),
+        name: d.alt || ('Image ' + (idx + 1)),
         ext: 'IMG',
         kind: 'image',
         relPath: '',
@@ -342,7 +531,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       }));
     } finally {
       state.loading = false;
-      const nextSig = cid + '::' + nextItems.map(x => x.id + ':' + x.mtimeMs + ':' + x.size).join('|');
+      const nextSig = cid + '::' + nextItems.map(x => x.id + ':' + x.mtimeMs + ':' + (x.sortTimeMs || 0) + ':' + x.size).join('|');
       const changed = nextSig !== state.itemsSig || cidChanged;
       state.items = nextItems;
       state.itemsSig = nextSig;
@@ -353,9 +542,15 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     }
   }
 
+  function sourceMatchedItems() {
+    if (state.sourceFilter === 'all') return state.items;
+    return state.items.filter(x => x.source === state.sourceFilter);
+  }
+
   function filteredItems() {
     const q = state.search.trim().toLowerCase();
-    let base = state.filter === 'all' ? state.items : state.items.filter(x => x.kind === state.filter);
+    let base = sourceMatchedItems();
+    if (state.filter !== 'all') base = base.filter(x => x.kind === state.filter);
     if (q) {
       base = base.filter(x =>
         String(x.name || '').toLowerCase().includes(q) ||
@@ -379,6 +574,75 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     if (pv) pv.remove();
   }
 
+  function appendHighlightedText(parent, lineText, queryLow) {
+    if (!queryLow) {
+      parent.appendChild(document.createTextNode(lineText));
+      return 0;
+    }
+    const low = lineText.toLowerCase();
+    let pos = 0;
+    let hits = 0;
+    while (pos < lineText.length) {
+      const idx = low.indexOf(queryLow, pos);
+      if (idx < 0) {
+        parent.appendChild(document.createTextNode(lineText.slice(pos)));
+        break;
+      }
+      if (idx > pos) parent.appendChild(document.createTextNode(lineText.slice(pos, idx)));
+      const mark = document.createElement('mark');
+      mark.className = 'ptmod-ci-mark';
+      mark.textContent = lineText.slice(idx, idx + queryLow.length);
+      parent.appendChild(mark);
+      hits += 1;
+      pos = idx + queryLow.length;
+    }
+    return hits;
+  }
+
+  function renderPreviewText(scrollEl, statEl, rawText, query) {
+    scrollEl.replaceChildren();
+    const q = String(query || '').trim().toLowerCase();
+    const lines = rawText.split(/\\r?\\n/);
+    if (lines.length > 1500) {
+      const pre = document.createElement('pre');
+      pre.className = 'ptmod-ci-pv-pre';
+      if (!q) {
+        pre.textContent = rawText;
+        statEl.textContent = lines.length + ' lines';
+      } else {
+        const matched = lines.filter(l => l.toLowerCase().includes(q));
+        pre.textContent = matched.length ? matched.join('\\n') : tr('pvNoMatch');
+        statEl.textContent = tr('pvMatches', { n: matched.length });
+      }
+      scrollEl.appendChild(pre);
+      return;
+    }
+
+    let matchCount = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (q && !line.toLowerCase().includes(q)) continue;
+      const row = document.createElement('div');
+      row.className = 'ptmod-ci-pv-line';
+      const ln = document.createElement('span');
+      ln.className = 'ptmod-ci-pv-ln';
+      ln.textContent = String(i + 1);
+      const lt = document.createElement('span');
+      lt.className = 'ptmod-ci-pv-lt';
+      matchCount += appendHighlightedText(lt, line || ' ', q);
+      row.appendChild(ln);
+      row.appendChild(lt);
+      scrollEl.appendChild(row);
+    }
+    if (q && matchCount === 0) {
+      const emp = document.createElement('pre');
+      emp.className = 'ptmod-ci-pv-pre';
+      emp.textContent = tr('pvNoMatch');
+      scrollEl.appendChild(emp);
+    }
+    statEl.textContent = q ? tr('pvMatches', { n: matchCount }) : (lines.length + ' lines');
+  }
+
   async function openCodePreview(item) {
     if (!item.previewable || !state.cid) return;
     state.previewItem = item;
@@ -391,6 +655,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       pv.addEventListener('click', e => { if (e.target === pv) closePreview(); });
       document.body.appendChild(pv);
     }
+    pv.setAttribute('data-ptmod-theme', detectThemeMode());
     pv.replaceChildren();
 
     const box = document.createElement('div');
@@ -424,30 +689,55 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       return b;
     };
 
-    const pre = document.createElement('pre');
-    pre.className = 'ptmod-ci-pv-pre';
-    pre.textContent = '正在加载文件内容…';
+    let fullText = tr('pvLoading');
+    const bar = document.createElement('div');
+    bar.className = 'ptmod-ci-pv-bar';
+    const filterInp = document.createElement('input');
+    filterInp.type = 'search';
+    filterInp.className = 'ptmod-ci-pv-filter';
+    filterInp.placeholder = tr('pvFilterPh');
+    const statEl = document.createElement('span');
+    statEl.className = 'ptmod-ci-pv-stat';
+    bar.appendChild(filterInp);
+    bar.appendChild(statEl);
 
-    btns.appendChild(mkBtn('复制内容', () => { void copyText(pre.textContent, '已复制源码内容'); }));
-    if (item.displayPath) btns.appendChild(mkBtn('复制路径', () => { void copyText(item.displayPath, '已复制文件路径'); }));
-    btns.appendChild(mkBtn('打开位置', () => { void revealItem(item); }));
-    btns.appendChild(mkBtn('关闭 (Esc)', closePreview));
+    const scrollEl = document.createElement('div');
+    scrollEl.className = 'ptmod-ci-pv-scroll';
+    const initPre = document.createElement('pre');
+    initPre.className = 'ptmod-ci-pv-pre';
+    initPre.textContent = fullText;
+    scrollEl.appendChild(initPre);
+
+    btns.appendChild(mkBtn(tr('pvCopyBody'), () => { void copyText(fullText, tr('copiedText')); }));
+    if (item.displayPath) btns.appendChild(mkBtn(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
+    btns.appendChild(mkBtn(tr('lbFolder'), () => { void revealItem(item); }));
+    btns.appendChild(mkBtn(tr('lbClose'), closePreview));
     hdr.appendChild(btns);
 
     box.appendChild(hdr);
-    box.appendChild(pre);
+    box.appendChild(bar);
+    box.appendChild(scrollEl);
     pv.appendChild(box);
+
+    filterInp.addEventListener('input', () => {
+      renderPreviewText(scrollEl, statEl, fullText, filterInp.value);
+    });
 
     try {
       const r = await fetch(state.apiBase + '/api/preview?cid=' + encodeURIComponent(state.cid) + '&id=' + encodeURIComponent(item.id) + '&token=' + encodeURIComponent(state.token));
       const data = await r.json();
       if (data.ok) {
-        pre.textContent = data.text + (data.truncated ? '\\n\\n... [仅预览前 256 KB]' : '');
+        fullText = data.text + (data.truncated ? tr('pvTruncated') : '');
+        renderPreviewText(scrollEl, statEl, fullText, filterInp.value);
       } else {
-        pre.textContent = data.error || '读取失败';
+        fullText = data.binary ? tr('pvBinary') : (data.error || tr('pvReadFail'));
+        initPre.textContent = fullText;
+        scrollEl.replaceChildren(initPre);
       }
     } catch {
-      pre.textContent = '加载失败';
+      fullText = tr('pvLoadFail');
+      initPre.textContent = fullText;
+      scrollEl.replaceChildren(initPre);
     }
   }
 
@@ -506,20 +796,20 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       return b;
     };
 
-    bar.appendChild(mkBtn('上一张', () => { state.lightboxIdx = (state.lightboxIdx - 1 + list.length) % list.length; renderLightbox(list); }));
-    bar.appendChild(mkBtn('下一张', () => { state.lightboxIdx = (state.lightboxIdx + 1) % list.length; renderLightbox(list); }));
-    bar.appendChild(mkBtn('定位消息', () => { closeLightbox(); scrollToItem(item); }));
-    if (item.relPath || item.displayPath) bar.appendChild(mkBtn('打开位置', () => { void revealItem(item); }));
-    bar.appendChild(mkBtn('关闭 (Esc)', closeLightbox));
+    bar.appendChild(mkBtn(tr('lbPrev'), () => { state.lightboxIdx = (state.lightboxIdx - 1 + list.length) % list.length; renderLightbox(list); }));
+    bar.appendChild(mkBtn(tr('lbNext'), () => { state.lightboxIdx = (state.lightboxIdx + 1) % list.length; renderLightbox(list); }));
+    bar.appendChild(mkBtn(tr('lbJump'), () => { closeLightbox(); scrollToItem(item); }));
+    if (item.relPath || item.displayPath) bar.appendChild(mkBtn(tr('lbFolder'), () => { void revealItem(item); }));
+    bar.appendChild(mkBtn(tr('lbClose'), closeLightbox));
     lb.appendChild(bar);
   }
 
   function sourceLabel(src) {
-    if (src === 'upload') return '上传';
-    if (src === 'artifact') return '产物';
-    if (src === 'scratch') return '临时';
-    if (src === 'ref') return '引用';
-    return '页面';
+    if (src === 'upload') return tr('srcUpload');
+    if (src === 'artifact') return tr('srcArtifact');
+    if (src === 'scratch') return tr('srcScratch');
+    if (src === 'ref') return tr('srcRef');
+    return tr('srcDom');
   }
 
   function renderBodyOnly() {
@@ -534,14 +824,14 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     if (!state.cid) {
       const emp = document.createElement('div');
       emp.className = 'ptmod-ci-empty';
-      emp.textContent = '当前未进入具体会话页面，打开任意历史会话后即可查看该会话全部资源。';
+      emp.textContent = tr('noCid');
       body.appendChild(emp);
       return;
     }
     if (list.length === 0) {
       const emp = document.createElement('div');
       emp.className = 'ptmod-ci-empty';
-      emp.textContent = state.loading ? '正在加载当前会话文件…' : '暂无匹配的图片、安装包或代码文件。';
+      emp.textContent = state.loading ? tr('loading') : tr('empty');
       body.appendChild(emp);
       return;
     }
@@ -601,7 +891,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       const info = document.createElement('div');
       info.className = 'ptmod-ci-info';
       const tSpan = document.createElement('span');
-      tSpan.textContent = fmtTime(item.mtimeMs) || '-';
+      tSpan.textContent = fmtTime(item.sortTimeMs || item.mtimeMs) || '-';
       const sSpan = document.createElement('span');
       sSpan.textContent = fmtSize(item.size) || '';
       info.appendChild(tSpan);
@@ -613,32 +903,27 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       const btns = document.createElement('div');
       btns.className = 'ptmod-ci-card-btns';
 
-      const locBtn = document.createElement('button');
-      locBtn.type = 'button';
-      locBtn.className = 'ptmod-ci-act';
-      locBtn.textContent = '定位';
-      locBtn.title = '定位到对话中的对应位置';
-      locBtn.addEventListener('click', () => { scrollToItem(item); });
-      btns.appendChild(locBtn);
+      const mkAct = (label, title, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ptmod-ci-act';
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener('click', fn);
+        return b;
+      };
 
+      btns.appendChild(mkAct(tr('actJump'), tr('actJumpTip'), () => { scrollToItem(item); }));
       if (item.previewable) {
-        const pvBtn = document.createElement('button');
-        pvBtn.type = 'button';
-        pvBtn.className = 'ptmod-ci-act';
-        pvBtn.textContent = '查看';
-        pvBtn.title = '预览代码或文本内容';
-        pvBtn.addEventListener('click', () => { void openCodePreview(item); });
-        btns.appendChild(pvBtn);
+        btns.appendChild(mkAct(tr('actView'), tr('actViewTip'), () => { void openCodePreview(item); }));
       }
-
-      if (item.relPath || item.displayPath) {
-        const revBtn = document.createElement('button');
-        revBtn.type = 'button';
-        revBtn.className = 'ptmod-ci-act';
-        revBtn.textContent = '文件夹';
-        revBtn.title = item.displayPath || '在文件管理器中打开';
-        revBtn.addEventListener('click', () => { void revealItem(item); });
-        btns.appendChild(revBtn);
+      if (item.displayPath || item.relPath) {
+        btns.appendChild(mkAct(tr('actPath'), item.displayPath || tr('actPathTip'), () => {
+          void copyText(item.displayPath || item.relPath || item.name, tr('copiedPath'));
+        }));
+        btns.appendChild(mkAct(tr('actFolder'), item.displayPath || tr('actFolderTip'), () => {
+          void revealItem(item);
+        }));
       }
 
       card.appendChild(btns);
@@ -646,6 +931,25 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     }
 
     if (prevScrollTop > 0) body.scrollTop = prevScrollTop;
+  }
+
+  function populateSourceSelect(sel) {
+    const prev = state.sourceFilter || 'all';
+    sel.replaceChildren();
+    const opts = [
+      ['all', tr('srcAll')],
+      ['upload', tr('srcUpload')],
+      ['artifact', tr('srcArtifact')],
+      ['scratch', tr('srcScratch')],
+      ['ref', tr('srcRef')]
+    ];
+    for (const [val, text] of opts) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = text;
+      sel.appendChild(o);
+    }
+    sel.value = prev;
   }
 
   function renderDrawer() {
@@ -667,7 +971,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       const title = document.createElement('div');
       title.className = 'ptmod-ci-title';
       const titleText = document.createElement('span');
-      titleText.textContent = '当前会话文件墙';
+      titleText.className = 'ptmod-ci-title-txt';
       const sub = document.createElement('span');
       sub.className = 'ptmod-ci-sub';
       title.appendChild(titleText);
@@ -676,20 +980,28 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
 
       const acts = document.createElement('div');
       acts.className = 'ptmod-ci-actions';
+      const langBtn = document.createElement('button');
+      langBtn.type = 'button';
+      langBtn.className = 'ptmod-ci-iconbtn ptmod-ci-langbtn';
+      langBtn.addEventListener('click', () => {
+        state.lang = state.lang === 'zh' ? 'en' : 'zh';
+        try { localStorage.setItem(LANG_STORAGE_KEY, state.lang); } catch {}
+        renderDrawer();
+        updateButtonState();
+      });
       const sortBtn = document.createElement('button');
       sortBtn.type = 'button';
       sortBtn.className = 'ptmod-ci-iconbtn ptmod-ci-sortbtn';
       sortBtn.addEventListener('click', () => { state.sortDesc = !state.sortDesc; renderDrawer(); });
       const refBtn = document.createElement('button');
       refBtn.type = 'button';
-      refBtn.className = 'ptmod-ci-iconbtn';
-      refBtn.textContent = '刷新';
+      refBtn.className = 'ptmod-ci-iconbtn ptmod-ci-refbtn';
       refBtn.addEventListener('click', () => { void fetchImages(true); });
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
-      closeBtn.className = 'ptmod-ci-iconbtn';
-      closeBtn.textContent = '关闭';
+      closeBtn.className = 'ptmod-ci-iconbtn ptmod-ci-closebtn';
       closeBtn.addEventListener('click', () => { state.drawerOpen = false; renderDrawer(); });
+      acts.appendChild(langBtn);
       acts.appendChild(sortBtn);
       acts.appendChild(refBtn);
       acts.appendChild(closeBtn);
@@ -705,13 +1017,19 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       const inp = document.createElement('input');
       inp.type = 'search';
       inp.className = 'ptmod-ci-search';
-      inp.placeholder = '按文件名、扩展名或目录过滤…';
       inp.value = state.search;
       inp.addEventListener('input', () => {
         state.search = inp.value;
         renderBodyOnly();
       });
+      const srcSel = document.createElement('select');
+      srcSel.className = 'ptmod-ci-srcsel';
+      srcSel.addEventListener('change', () => {
+        state.sourceFilter = srcSel.value;
+        renderDrawer();
+      });
       sw.appendChild(inp);
+      sw.appendChild(srcSel);
       drawer.appendChild(sw);
 
       const body = document.createElement('div');
@@ -720,31 +1038,45 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       document.body.appendChild(drawer);
     }
 
+    drawer.setAttribute('data-ptmod-theme', detectThemeMode());
+    const titleTxt = drawer.querySelector('.ptmod-ci-title-txt');
+    if (titleTxt) titleTxt.textContent = tr('drawerTitle');
     const sub = drawer.querySelector('.ptmod-ci-sub');
     if (sub) sub.textContent = '(' + state.items.length + ')';
+    const langBtn = drawer.querySelector('.ptmod-ci-langbtn');
+    if (langBtn) langBtn.textContent = tr('langSwitch');
     const sortBtn = drawer.querySelector('.ptmod-ci-sortbtn');
-    if (sortBtn) sortBtn.textContent = state.sortDesc ? '最新在前' : '最早在前';
+    if (sortBtn) sortBtn.textContent = state.sortDesc ? tr('newest') : tr('oldest');
+    const refBtn = drawer.querySelector('.ptmod-ci-refbtn');
+    if (refBtn) refBtn.textContent = tr('refresh');
+    const closeBtn = drawer.querySelector('.ptmod-ci-closebtn');
+    if (closeBtn) closeBtn.textContent = tr('close');
+    const inp = drawer.querySelector('.ptmod-ci-search');
+    if (inp) inp.placeholder = tr('searchPh');
+    const srcSel = drawer.querySelector('.ptmod-ci-srcsel');
+    if (srcSel) populateSourceSelect(srcSel);
 
     const tabs = drawer.querySelector('.ptmod-ci-tabs');
     if (tabs) {
       tabs.replaceChildren();
+      const base = sourceMatchedItems();
       const counts = {
-        all: state.items.length,
-        image: state.items.filter(x => x.kind === 'image').length,
-        package: state.items.filter(x => x.kind === 'package').length,
-        code: state.items.filter(x => x.kind === 'code').length,
-        doc: state.items.filter(x => x.kind === 'doc').length,
-        other: state.items.filter(x => x.kind === 'other').length
+        all: base.length,
+        image: base.filter(x => x.kind === 'image').length,
+        package: base.filter(x => x.kind === 'package').length,
+        code: base.filter(x => x.kind === 'code').length,
+        doc: base.filter(x => x.kind === 'doc').length,
+        other: base.filter(x => x.kind === 'other').length
       };
       if (state.filter === 'other' && counts.other === 0) state.filter = 'all';
       const tabDefs = [
-        ['all', '全部 (' + counts.all + ')'],
-        ['image', '图片 (' + counts.image + ')'],
-        ['package', '安装包 (' + counts.package + ')'],
-        ['code', '代码 (' + counts.code + ')'],
-        ['doc', '文档 (' + counts.doc + ')']
+        ['all', tr('tabAll') + ' (' + counts.all + ')'],
+        ['image', tr('tabImage') + ' (' + counts.image + ')'],
+        ['package', tr('tabPackage') + ' (' + counts.package + ')'],
+        ['code', tr('tabCode') + ' (' + counts.code + ')'],
+        ['doc', tr('tabDoc') + ' (' + counts.doc + ')']
       ];
-      if (counts.other > 0) tabDefs.push(['other', '其他 (' + counts.other + ')']);
+      if (counts.other > 0) tabDefs.push(['other', tr('tabOther') + ' (' + counts.other + ')']);
       for (const [key, label] of tabDefs) {
         const tb = document.createElement('button');
         tb.type = 'button';
@@ -764,6 +1096,8 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
     const btn = document.getElementById(BTN_ID);
     if (!btn) return;
     btn.setAttribute('data-open', state.drawerOpen ? '1' : '0');
+    btn.setAttribute('aria-label', tr('btnTip'));
+    btn.setAttribute('title', tr('btnTip'));
   }
 
   function updateBadge() {
@@ -820,8 +1154,6 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       btn = document.createElement('button');
       btn.id = BTN_ID;
       btn.type = 'button';
-      btn.setAttribute('aria-label', '当前会话文件墙 (Alt+I)');
-      btn.setAttribute('title', '当前会话文件墙 (Alt+I)');
       btn.setAttribute('data-agy-ext-root', EXT_ID);
       btn.className = 'ptmod-ci-btn';
       btn.appendChild(createGalleryIcon());
@@ -858,7 +1190,7 @@ export function buildInjectScript({ apiBase, token, version = '1.1.0' }) {
       if (state.drawerOpen) void fetchImages(true);
       else renderDrawer();
     }
-    if (state.lightboxIdx >= 0) {
+    if (state.lightboxIdx >= 0 && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName || '')) {
       const imgList = filteredItems().filter(x => x.kind === 'image');
       if (e.key === 'ArrowLeft' && imgList.length) {
         state.lightboxIdx = (state.lightboxIdx - 1 + imgList.length) % imgList.length;

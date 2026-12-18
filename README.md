@@ -1,21 +1,47 @@
-# 会话文件墙 (agy-powertools-mods-chat-images)
+# 会话文件墙 / Chat File Wall (`agy-powertools-mods-chat-images`)
+
+[中文说明](#中文说明) | [English](#english)
+
+---
+
+## 中文说明
 
 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 社区伴生插件，汇总当前 Antigravity 会话中的所有资源文件——包括 **图片**、**安装包/压缩包**（`.exe` / `.apk` / `.msi` / `.zip` / `.7z` 等）、**代码/脚本** 与 **文档**，免去在长对话中反复向上翻找。
 
-## 主要功能
+### 主要功能
 
-- **顶栏快捷文件墙（`Alt+I`）**：在对话窗口右上角工具栏挂载文件墙图标与计数角标，一键展开当前会话资源抽屉。
-- **全类型自动归类与即时搜索**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，支持按「全部 / 图片 / 安装包 / 代码 / 文档 / 其他」筛选，并支持按文件名、扩展名或目录实时搜索。
-- **图文与源码双预览**：
-  - **图片**：点击缩略图打开全屏灯箱预览，支持放大缩放与 `←`/`→` 切换。
-  - **代码 / 文本**：点击「查看」或卡片直接弹出源码/文本预览窗，支持一键复制正文与路径。
-  - **安装包 / 二进制**：展示扩展名徽标与目录位置，点击「文件夹」在系统文件管理器中直接高亮定位（不自动执行二进制）。
-- **消息快速定位**：点击「定位」匹配对话中的图片或文件路径按钮，平滑滚动并闪烁高亮原消息。
-- **侧边栏原生面板（Aux Pane）**：同步提供侧栏视图，可切换浏览最近包含文件资源的会话。
+- **顶栏悬浮文件墙（`Alt+I`）与侧栏原生面板（Aux Pane）**：两处入口功能完整对齐，均支持分类标签、来源筛选（上传 / 产物 / 临时 / 引用）、即时搜索、时间排序与中英文一键切换。
+- **全类型自动归类与精确排序**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，引用资源优先按会话出现时间排序，会话下拉显示可读标题摘要。
+- **安全图文与源码预览**：
+  - **图片**：站内全屏灯箱预览，支持放大缩放与 `←`/`→` 切换。
+  - **代码 / 文本**：弹窗带行号与文件内关键字高亮过滤，自动拦截含 `\0` 的二进制文件并安全对齐 UTF-8 截断边界，支持一键复制正文与完整路径。
+  - **安装包 / 二进制**：展示浅/深色自适应高对比徽标与目录位置，点击「位置 / 文件夹」在系统文件管理器中直接高亮定位（不自动执行二进制）。
+- **消息快速定位**：点击「定位」匹配对话中的图片、文件链接或文本路径片段，平滑滚动并闪烁高亮原消息。
 
-## 安装方法
+### 安装方法
 
-### 方式一：本地克隆安装（推荐）
+#### 方式一：免 Git 一键从 Release Zip 安装（推荐给普通用户）
+
+```powershell
+# Windows PowerShell（自动下载最新版 Zip 安装，无需 Git）
+$rel = Invoke-RestMethod 'https://api.github.com/repos/cccccczyi/agy-powertools-mods-chat-images/releases/latest'
+$zip = ($rel.assets | Where-Object name -like '*.zip' | Where-Object name -notlike '*.sha256' | Select-Object -First 1).browser_download_url
+$tmp = Join-Path $env:TEMP "ptmod-ci-$PID"; New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+Invoke-WebRequest $zip -OutFile "$tmp\pkg.zip"; Expand-Archive "$tmp\pkg.zip" "$tmp\ext" -Force
+$dir = (Get-ChildItem "$tmp\ext" -Directory | Select-Object -First 1).FullName
+powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\install.ps1"
+Remove-Item $tmp -Recurse -Force
+```
+
+```bash
+# macOS / Linux（无需 Git，依赖 curl + unzip + python3）
+TMP_DIR="$(mktemp -d)"
+ZIP_URL="$(curl -fsSL https://api.github.com/repos/cccccczyi/agy-powertools-mods-chat-images/releases/latest | python3 -c "import sys,json;a=json.load(sys.stdin)['assets'];print([x['browser_download_url'] for x in a if x['name'].endswith('.zip')][0])")"
+curl -fsSL "$ZIP_URL" -o "$TMP_DIR/pkg.zip" && unzip -q "$TMP_DIR/pkg.zip" -d "$TMP_DIR/ext"
+sh "$TMP_DIR"/ext/*/install.sh && rm -rf "$TMP_DIR"
+```
+
+#### 方式二：Git 克隆安装
 
 ```powershell
 # Windows PowerShell
@@ -31,7 +57,7 @@ cd agy-powertools-mods-chat-images
 sh ./install.sh
 ```
 
-### 方式二：通过 `agy` CLI 安装
+#### 方式三：通过 `agy` CLI 安装
 
 ```bash
 agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
@@ -39,16 +65,45 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 > 提示：顶栏悬浮文件墙通过本地调试接口挂载，请确保客户端以 `--remote-debugging-port=0` 启动（`agy-powertools` 默认已自动配置）。
 
-## 运行范围与安全说明
+### 运行范围与安全说明
 
 - **本地读取范围**：仅以只读方式扫描 `~/.gemini/antigravity/brain/<conversationId>/` 及其 `transcript.jsonl` 中明确引用的本地文件，并读取 `%APPDATA%/Antigravity/DevToolsActivePort`（或 macOS/Linux 对应目录）用于向本地对话页注入界面。
-- **权限与进程隔离**：全部接口监听 `127.0.0.1` 随机端口并校验随机随会话令牌及来源；`/api/file` 附加沙箱 CSP 响应头；不修改 `app.asar` 与 `agy-powertools/` 本体目录；前端零 `innerHTML` / `eval`。
+- **权限与进程隔离**：全部接口监听 `127.0.0.1` 随机端口并校验随会话令牌及来源；`/api/file` 附加沙箱 CSP 响应头；不修改 `app.asar` 与 `agy-powertools/` 本体目录；前端零 `innerHTML` / `eval`。
 - **外部网络请求**：**零外部网络请求**。
 - **持久化数据**：仅在 `~/.gemini/antigravity/plugin_data/agy-powertools-mods-chat-images/` 写入 `sidecar.pid` 用于单实例接管，退出时自动清理。
 
-## 卸载方式
+### 卸载方式
 
 - 在 Antigravity **Customizations > Installed** 中禁用或卸载 `agy-powertools-mods-chat-images`；或运行：
   - Windows：`powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Mode Uninstall`
   - macOS / Linux：`sh ./install.sh --uninstall`
   - 也可直接删除 `~/.gemini/config/plugins/agy-powertools-mods-chat-images/` 与 `~/.gemini/antigravity/plugin_data/agy-powertools-mods-chat-images/` 并重启客户端。
+
+---
+
+## English
+
+Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) that gathers every resource in your current Antigravity conversation — **images**, **installers/archives** (`.exe`, `.apk`, `.msi`, `.zip`, `.7z`, etc.), **source code/scripts**, and **documents** — into a searchable top-bar drawer (`Alt+I`) and Auxiliary Pane view.
+
+### Key Features
+
+- **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, source filtering (`Upload`, `Artifact`, `Scratch`, `Ref`), live search, chronological toggle, readable conversation titles, and instant `EN / 中` language switching.
+- **Safe Media & Source Previews**:
+  - Full-screen image lightbox with zoom and `←` / `→` navigation.
+  - Syntax-safe text/code modal with line numbers, in-file keyword filtering, binary `\0` guard, UTF-8 boundary-safe truncation, and one-click Copy Text / Copy Path.
+  - Adaptive high-contrast badges in both light and dark themes; clicking Folder highlights the file in Explorer/Finder without executing binaries.
+- **Message Jump**: Scrolls smoothly to the matching image, file link, or inline text mention in the conversation.
+
+### Installation
+
+Run the one-liner from the **Git-free Release Zip** section above, or clone and run `./install.ps1` (Windows) / `./install.sh` (macOS/Linux), or run:
+
+```bash
+agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
+```
+
+### Runtime Scope, Security & Uninstall
+
+- **Read-only local scan**: Only inspects `~/.gemini/antigravity/brain/<cid>/` and local file references explicitly present in `transcript.jsonl`, plus local `DevToolsActivePort`.
+- **Loopback-only & zero network**: Binds `127.0.0.1` with a per-session random token and Origin validation, attaches sandbox CSP headers on `/api/file`, never uses `innerHTML`/`eval`, never modifies `app.asar` or `agy-powertools/`, and makes **zero outbound requests**.
+- **Uninstall**: Disable/remove in **Customizations > Installed**, run `./install.ps1 -Mode Uninstall` / `sh ./install.sh --uninstall`, or delete `~/.gemini/config/plugins/agy-powertools-mods-chat-images/` and restart Antigravity.
