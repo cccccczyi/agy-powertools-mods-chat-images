@@ -6,14 +6,15 @@
 
 ## 中文说明
 
-[Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 社区伴生插件，汇总当前 Antigravity 会话中的所有资源文件——包括 **图片**、**安装包/压缩包**（`.exe` / `.apk` / `.msi` / `.zip` / `.7z` 等）、**代码/脚本** 与 **文档**，免去在长对话中反复向上翻找。
+[Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 社区伴生插件，汇总当前 Antigravity 会话中的所有资源文件——包括 **图片**、**音视频**（`.mp4` / `.webm` / `.mp3` / `.wav` 等）、**安装包/压缩包**（`.exe` / `.apk` / `.apks` / `.msi` / `.zip` / `.7z` 等）、**代码/逆向与工程文件**（含 `.smali` / `.patch` / `.pem` / `Dockerfile` / `Makefile` 等）及 **文档**（含 `.wps` / `.et` / `.srt` 等），免去在长对话中反复向上翻找。
 
 ### 主要功能
 
 - **顶栏悬浮文件墙（`Alt+I`）与侧栏原生面板（Aux Pane）**：两处入口功能完整对齐，均支持分类标签、来源筛选（上传 / 产物 / 临时 / 引用）、即时搜索、时间排序与中英文一键切换。
 - **全类型自动归类与精确排序**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，引用资源优先按会话出现时间排序，会话下拉显示可读标题摘要。
-- **安全图文与源码预览**：
+- **安全图文、音视频与源码预览**：
   - **图片**：站内全屏灯箱预览，支持放大缩放与 `←`/`→` 切换。
+  - **音视频**：支持 HTTP Range 断点续播，点击「播放」直接在弹窗内预览视频或音频。
   - **代码 / 文本**：弹窗带行号与文件内关键字高亮过滤，自动拦截含 `\0` 的二进制文件并安全对齐 UTF-8 截断边界，支持一键复制正文与完整路径。
   - **安装包 / 二进制**：展示浅/深色自适应高对比徽标与目录位置，点击「位置 / 文件夹」在系统文件管理器中直接高亮定位（不自动执行二进制）。
 - **消息快速定位**：点击「定位」匹配对话中的图片、文件链接或文本路径片段，平滑滚动并闪烁高亮原消息。
@@ -83,13 +84,13 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ## English
 
-Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) that gathers every resource in your current Antigravity conversation — **images**, **installers/archives** (`.exe`, `.apk`, `.msi`, `.zip`, `.7z`, etc.), **source code/scripts**, and **documents** — into a searchable top-bar drawer (`Alt+I`) and Auxiliary Pane view.
+Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) that gathers every resource in your current Antigravity conversation — **images**, **audio/video** (`.mp4`, `.webm`, `.mp3`, `.wav`, etc.), **installers/archives** (`.exe`, `.apk`, `.apks`, `.msi`, `.zip`, `.7z`, etc.), **source/reverse/config files** (`.smali`, `.patch`, `.pem`, `Dockerfile`, `Makefile`, etc.), and **documents** (including `.wps`, `.srt`, etc.) — into a searchable top-bar drawer (`Alt+I`) and Auxiliary Pane view.
 
 ### Key Features
 
 - **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, source filtering (`Upload`, `Artifact`, `Scratch`, `Ref`), live search, chronological toggle, readable conversation titles, and instant `EN / 中` language switching.
 - **Safe Media & Source Previews**:
-  - Full-screen image lightbox with zoom and `←` / `→` navigation.
+  - Full-screen image lightbox with zoom and `←` / `→` navigation, plus an inline `<video>`/`<audio>` modal with HTTP `Range` seeking support.
   - Syntax-safe text/code modal with line numbers, in-file keyword filtering, binary `\0` guard, UTF-8 boundary-safe truncation, and one-click Copy Text / Copy Path.
   - Adaptive high-contrast badges in both light and dark themes; clicking Folder highlights the file in Explorer/Finder without executing binaries.
 - **Message Jump**: Scrolls smoothly to the matching image, file link, or inline text mention in the conversation.
