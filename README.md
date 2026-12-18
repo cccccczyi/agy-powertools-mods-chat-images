@@ -91,7 +91,7 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
   - 新增中英双语一键切换（持久化存储语言偏好）。
   - 增强 `transcript.jsonl` 多参数引用按消息时间排序与可读会话标题摘要；源码预览拦截含 `\0` 的二进制文件并确保 UTF-8 截断不乱码。
 - **v1.1.3**（2026-12-17）
-  - 将插件作者主页、仓库地址与版权信息统一更新为 `cccccczyi`。
+  - 规范并修正插件清单、安装文档与开源许可证中的仓库链接及版本元数据。
 - **v1.1.2**（2026-12-17）
   - 首次发布伴生插件：提供顶栏悬浮文件墙（`Alt+I`）、会话资源自动分类、全屏图片灯箱、行号代码预览、文件管理器定位及 GitHub Actions 自动构建 Release 工作流。
 
@@ -134,6 +134,6 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
   - Full Aux Pane feature parity (categories, source filter, jump-to-message, code search preview, zoom lightbox, and adaptive light/dark styling).
   - Added persistent `EN / 中` bilingual toggle, chronological transcript reference ordering, readable conversation titles, binary `\0` guard, and UTF-8 boundary-safe text truncation.
 - **v1.1.3** (2026-12-17)
-  - Updated repository, homepage, and author metadata to `cccccczyi`.
+  - Standardized repository links, installation commands, license metadata, and default fallback version.
 - **v1.1.2** (2026-12-17)
   - Initial release: top-bar floating drawer (`Alt+I`), resource scanner, image lightbox, code previewer, Explorer/Finder reveal, cross-platform installers, and automated Release workflow.
