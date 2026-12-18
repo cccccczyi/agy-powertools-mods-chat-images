@@ -1,7 +1,7 @@
 {
   "name": "agy-powertools-mods-chat-images",
   "displayName": "会话文件墙",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": {
     "name": "cccccczyi",
     "url": "https://github.com/cccccczyi"
@@ -9,5 +9,5 @@
   "homepage": "https://github.com/cccccczyi/agy-powertools-mods-chat-images",
   "repository": "https://github.com/cccccczyi/agy-powertools-mods-chat-images",
   "logo": "assets/logo.svg",
-  "description": "汇总当前会话中的图片、安装包/压缩包、代码与文档资源，支持中英双语、顶栏与侧栏文件墙、图文及源码检索预览、路径复制与定位原消息。"
+  "description": "汇总当前会话中的图片、音视频、安装包/压缩包、代码与文档资源，支持中英双语、顶栏与侧栏文件墙、图文源码与媒体检索预览、路径复制与定位原消息。"
 }
