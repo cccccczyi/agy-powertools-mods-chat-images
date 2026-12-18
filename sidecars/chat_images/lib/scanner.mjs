@@ -5,10 +5,16 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { fileURLToPath } from 'node:url';
 
 const CID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
-const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|svg|ico|avif)$/i;
-const PACKAGE_EXT_RE = /\.(?:exe|msi|msix|apk|xapk|aab|ipa|dmg|pkg|deb|rpm|appimage|zip|7z|rar|tar|gz|tgz|bz2|xz|zst|asar|vsix|crx|whl|jar|war|iso)$/i;
-const CODE_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|py|pyw|go|rs|java|kt|kts|c|cc|cpp|cxx|h|hpp|cs|php|rb|swift|dart|lua|sh|bash|zsh|fish|ps1|psm1|psd1|cmd|bat|sql|html|htm|css|scss|sass|less|vue|svelte|astro|json|jsonc|jsonl|yaml|yml|toml|xml|ini|conf|cfg|properties|gradle|cmake|makefile|dockerfile|proto|graphql|gql|prisma)$/i;
-const DOC_EXT_RE = /\.(?:md|mdx|txt|log|csv|tsv|pdf|doc|docx|xls|xlsx|ppt|pptx|rtf|odt|epub)$/i;
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|svg|ico|avif|apng|jfif|cur)$/i;
+const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|mkv|avi|flv|m4v)$/i;
+const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|flac|m4a|aac|opus)$/i;
+const MEDIA_EXT_RE = /\.(?:mp4|webm|mov|mkv|avi|flv|m4v|mp3|wav|ogg|flac|m4a|aac|opus)$/i;
+const PACKAGE_EXT_RE = /\.(?:exe|msi|msix|msixbundle|appx|appxbundle|apk|xapk|apks|aab|ipa|dmg|pkg|deb|rpm|appimage|zip|7z|rar|tar|gz|tgz|bz2|xz|zst|lz4|lzma|cab|nupkg|xpi|asar|vsix|crx|whl|jar|war|iso)$/i;
+const CODE_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|py|pyw|go|rs|java|kt|kts|c|cc|cpp|cxx|h|hpp|cs|php|rb|swift|dart|lua|sh|bash|zsh|fish|ps1|psm1|psd1|cmd|bat|vbs|vbe|wsf|reg|ahk|pl|r|scala|groovy|zig|nim|smali|asm|s|patch|diff|glsl|wgsl|hlsl|wat|sql|html|htm|css|scss|sass|less|vue|svelte|astro|json|jsonc|json5|jsonl|ndjson|yaml|yml|toml|xml|ini|conf|cfg|properties|env|example|pbtxt|pem|crt|cer|csr|hcl|tf|tfvars|nix|bicep|gradle|cmake|makefile|dockerfile|proto|graphql|gql|prisma|gitignore|gitattributes|editorconfig)$/i;
+const CODE_NAME_RE = /^(?:dockerfile|makefile|containerfile|jenkinsfile|procfile|vagrantfile|cmakelists\.txt|gemfile|rakefile)$/i;
+const DOC_EXT_RE = /\.(?:md|mdx|txt|log|csv|tsv|rst|adoc|tex|org|srt|vtt|ass|pdf|doc|docx|xls|xlsx|ppt|pptx|wps|et|dps|rtf|odt|ods|odp|pages|numbers|key|epub|mobi|azw3|djvu)$/i;
+const KEEP_OTHER_EXT_RE = /\.(?:so|dll|sys|dex|odex|vdex|elf|pdb|class|idsig|jks|keystore|bks|bin|dat|img|ttf|otf|woff|woff2|ttc|db|sqlite|sqlite3|pb|parquet|onnx|safetensors|gguf|pt|pth|tif|tiff|heic|heif|psd|raw)$/i;
+const ALLOW_DOTFILES = new Set(['.gitignore', '.gitattributes', '.editorconfig', '.env', '.env.example', '.env.local']);
 
 const SKIP_DIRS = new Set([
   '.system_generated',
@@ -25,12 +31,29 @@ const MIME_MAP = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.jfif': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
-  '.avif': 'image/avif'
+  '.cur': 'image/x-icon',
+  '.avif': 'image/avif',
+  '.apng': 'image/apng',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+  '.flv': 'video/x-flv',
+  '.m4v': 'video/mp4',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/opus'
 };
 
 const MAX_CACHE_ENTRIES = 64;
@@ -67,15 +90,16 @@ export function getMimeType(filePath) {
 export function classifyResourceKind(filePath) {
   const name = basename(String(filePath || ''));
   if (IMAGE_EXT_RE.test(name)) return 'image';
+  if (MEDIA_EXT_RE.test(name)) return 'media';
   if (PACKAGE_EXT_RE.test(name)) return 'package';
-  if (CODE_EXT_RE.test(name)) return 'code';
+  if (CODE_EXT_RE.test(name) || CODE_NAME_RE.test(name)) return 'code';
   if (DOC_EXT_RE.test(name)) return 'doc';
   return 'other';
 }
 
 function isTextPreviewable(kind, filePath) {
   if (kind === 'code') return true;
-  if (kind === 'doc') return /\.(?:md|mdx|txt|log|csv|tsv)$/i.test(String(filePath || ''));
+  if (kind === 'doc') return /\.(?:md|mdx|txt|log|csv|tsv|rst|adoc|tex|org|srt|vtt|ass)$/i.test(String(filePath || ''));
   return false;
 }
 
@@ -152,6 +176,7 @@ function shouldSkipPath(absPath) {
   if (norm.includes('/node_modules/')) return true;
   if (norm.includes('/.git/')) return true;
   if (norm.includes('/.gemini/antigravity/builtin/')) return true;
+  if (norm.includes('/.ssh/') || norm.includes('/.aws/') || norm.includes('/.gnupg/')) return true;
   if (norm.includes('/scratch/') && norm.includes('/extracted/')) return true;
   if (/^[a-z]:\/windows\//i.test(norm) || /^[a-z]:\/program files(?: \(x86\))?\//i.test(norm)) return true;
   const base = basename(absPath).toLowerCase();
@@ -250,7 +275,10 @@ function extractTranscriptData(cid, opts = {}) {
     for (const m of str.matchAll(/file:\/\/\/[^\s"'`<>()\]]+/gi)) {
       addRef(m[0]);
     }
-    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?\.[A-Za-z0-9]{1,10})/g)) {
+    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?\.[A-Za-z0-9_-]{1,16})/g)) {
+      addRef(m[0].replace(/\\\\/g, '\\'));
+    }
+    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?[/\\](?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile))(?=$|[\s"'`<>|*?])/gi)) {
       addRef(m[0].replace(/\\\\/g, '\\'));
     }
   };
@@ -325,21 +353,24 @@ export function scanConversationResources(cid, opts = {}) {
     if (!st.isFile()) return;
     const name = basename(abs);
     const kind = classifyResourceKind(name);
-    if (kind === 'other' && source === 'ref') return;
-    if (name.startsWith('.') && source !== 'upload') return;
+    if (kind === 'other' && source === 'ref' && !KEEP_OTHER_EXT_RE.test(name)) return;
+    if (name.startsWith('.') && source !== 'upload' && !ALLOW_DOTFILES.has(name.toLowerCase())) return;
     if (name.endsWith('.metadata.json') || name.includes('.resolved')) return;
 
     const mtimeMs = Math.round(st.mtimeMs);
     const sortTimeMs = source === 'ref'
       ? Math.max(mtimeMs, meta.eventTimeMs || 0)
       : mtimeMs;
+    const extLabel = extname(name).replace(/^\./, '').toUpperCase() || name.toUpperCase() || 'FILE';
+    const mediaType = kind === 'media' ? (VIDEO_EXT_RE.test(name) ? 'video' : 'audio') : '';
 
     seenAbs.add(key);
     items.push({
       id: relPath || key,
       name,
-      ext: extname(name).replace(/^\./, '').toUpperCase() || 'FILE',
+      ext: extLabel,
       kind,
+      mediaType,
       source,
       relPath,
       absPath: abs,
@@ -486,6 +517,7 @@ export function listRecentImageConversations({ limit = 24, env = process.env, ho
       title: extractConversationTitle(c.cid, { env, home }),
       count: res.length,
       imageCount: res.filter(x => x.kind === 'image').length,
+      mediaCount: res.filter(x => x.kind === 'media').length,
       packageCount: res.filter(x => x.kind === 'package').length,
       codeCount: res.filter(x => x.kind === 'code').length,
       docCount: res.filter(x => x.kind === 'doc').length,
