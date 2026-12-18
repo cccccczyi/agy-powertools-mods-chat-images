@@ -1,4 +1,4 @@
-export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
+export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
   const cfg = JSON.stringify({ apiBase, token, version });
   return `(() => {
   const CFG = ${cfg};
@@ -39,6 +39,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       srcDom: '页面',
       tabAll: '全部',
       tabImage: '图片',
+      tabMedia: '媒体',
       tabPackage: '安装包',
       tabCode: '代码',
       tabDoc: '文档',
@@ -50,6 +51,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       actJumpTip: '定位到对话中的对应位置',
       actView: '查看',
       actViewTip: '预览代码或文本内容',
+      actPlay: '播放',
+      actPlayTip: '站内播放音视频',
       actPath: '路径',
       actPathTip: '复制文件完整路径',
       actFolder: '文件夹',
@@ -92,6 +95,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       srcDom: 'Page',
       tabAll: 'All',
       tabImage: 'Images',
+      tabMedia: 'Media',
       tabPackage: 'Packages',
       tabCode: 'Code',
       tabDoc: 'Docs',
@@ -103,6 +107,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       actJumpTip: 'Scroll to message in conversation',
       actView: 'View',
       actViewTip: 'Preview source or text',
+      actPlay: 'Play',
+      actPlayTip: 'Play audio/video',
       actPath: 'Path',
       actPathTip: 'Copy full file path',
       actFolder: 'Folder',
@@ -148,6 +154,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
     lightboxIdx: -1,
     zoomed: false,
     previewItem: null,
+    mediaItem: null,
     loading: false,
     pollTimer: null,
     toastTimer: null,
@@ -189,6 +196,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
   const DRAWER_ID = 'ptmod-ci-drawer';
   const LIGHTBOX_ID = 'ptmod-ci-lightbox';
   const PREVIEW_ID = 'ptmod-ci-preview';
+  const MEDIA_ID = 'ptmod-ci-media';
 
   function getCid() {
     const m = String(location.pathname || '').match(/\\/c\\/([a-zA-Z0-9_-]+)/);
@@ -248,12 +256,15 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       '.ptmod-ci-file-visual{flex:0 0 auto;position:relative;width:100%;height:114px;background:color-mix(in srgb,var(--foreground,#fff) 3.5%,rgba(0,0,0,.2));cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;box-sizing:border-box;text-align:center;}',
       '.ptmod-ci-ext{padding:4px 10px;border-radius:7px;font-size:12.5px;font-weight:700;letter-spacing:.03em;background:rgba(99,102,241,.22);color:#a5b4fc;border:1px solid rgba(129,140,248,.35);}',
       '.ptmod-ci-ext.package{background:rgba(245,158,11,.22);color:#fcd34d;border-color:rgba(251,191,36,.35);}',
+      '.ptmod-ci-ext.media{background:rgba(236,72,153,.22);color:#f9a8d4;border-color:rgba(244,114,182,.35);}',
       '.ptmod-ci-ext.doc{background:rgba(16,185,129,.22);color:#6ee7b7;border-color:rgba(52,211,153,.35);}',
       '.ptmod-ci-ext.other{background:rgba(148,163,184,.22);color:#cbd5e1;border-color:rgba(148,163,184,.35);}',
       '[data-ptmod-theme="light"] .ptmod-ci-thumb-wrap,[data-ptmod-theme="light"] .ptmod-ci-file-visual{background:rgba(15,23,42,.05);}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext{background:rgba(79,70,229,.12);color:#3730a3;border-color:rgba(79,70,229,.28);}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.package{background:rgba(217,119,6,.13);color:#92400e;border-color:rgba(217,119,6,.3);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ext.media{background:rgba(190,24,93,.12);color:#9d174d;border-color:rgba(190,24,93,.28);}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}',
+      '.ptmod-ci-media-player{max-width:90vw;max-height:76vh;width:min(820px,90vw);border-radius:8px;outline:none;background:#000;}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}',
       '[data-ptmod-theme="light"] .ptmod-ci-srcsel{background:var(--background,#fff);}',
       '.ptmod-ci-folder{font-size:10.5px;color:var(--muted-foreground,#94a3b8);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
@@ -463,6 +474,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       state.sourceFilter = 'all';
       closeLightbox();
       closePreview();
+      closeMedia();
       const drawer = document.getElementById(DRAWER_ID);
       const inp = drawer?.querySelector('.ptmod-ci-search');
       if (inp) inp.value = '';
@@ -488,7 +500,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
         const fileParam = it.relPath ? ('&rel=' + encodeURIComponent(it.relPath)) : ('&id=' + encodeURIComponent(it.id));
         return {
           ...it,
-          url: it.kind === 'image'
+          url: (it.kind === 'image' || it.kind === 'media')
             ? (state.apiBase + '/api/file?cid=' + encodeURIComponent(cid) + fileParam + '&token=' + encodeURIComponent(state.token))
             : ''
         };
@@ -572,6 +584,59 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
     state.previewItem = null;
     const pv = document.getElementById(PREVIEW_ID);
     if (pv) pv.remove();
+  }
+
+  function closeMedia() {
+    state.mediaItem = null;
+    const md = document.getElementById(MEDIA_ID);
+    if (md) {
+      md.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.removeAttribute('src'); el.load(); } catch {} });
+      md.remove();
+    }
+  }
+
+  function openMediaModal(item) {
+    if (!item || !item.url) return;
+    state.mediaItem = item;
+    let md = document.getElementById(MEDIA_ID);
+    if (!md) {
+      md = document.createElement('div');
+      md.id = MEDIA_ID;
+      md.className = 'ptmod-ci-lb';
+      md.setAttribute('data-agy-ext-root', EXT_ID);
+      document.body.appendChild(md);
+    }
+    md.replaceChildren();
+    const stage = document.createElement('div');
+    stage.className = 'ptmod-ci-lb-stage';
+    stage.addEventListener('click', e => { if (e.target === stage) closeMedia(); });
+    const player = document.createElement(item.mediaType === 'video' ? 'video' : 'audio');
+    player.className = 'ptmod-ci-media-player';
+    player.controls = true;
+    player.preload = 'metadata';
+    player.autoplay = true;
+    player.src = item.url;
+    player.addEventListener('click', e => e.stopPropagation());
+    stage.appendChild(player);
+    md.appendChild(stage);
+    const bar = document.createElement('div');
+    bar.className = 'ptmod-ci-lb-bar';
+    const lbl = document.createElement('span');
+    lbl.textContent = item.name + (item.size ? ' (' + fmtSize(item.size) + ')' : '');
+    bar.appendChild(lbl);
+    const mkBtn = (txt, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ptmod-ci-lb-btn';
+      b.textContent = txt;
+      b.addEventListener('click', e => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    bar.appendChild(mkBtn(tr('lbJump'), () => { closeMedia(); scrollToItem(item); }));
+    if (item.displayPath) bar.appendChild(mkBtn(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
+    if (item.relPath || item.displayPath) bar.appendChild(mkBtn(tr('lbFolder'), () => { void revealItem(item); }));
+    bar.appendChild(mkBtn(tr('lbClose'), closeMedia));
+    md.appendChild(bar);
   }
 
   function appendHighlightedText(parent, lineText, queryLow) {
@@ -861,7 +926,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
         box.className = 'ptmod-ci-file-visual';
         box.title = item.displayPath || item.name;
         box.addEventListener('click', () => {
-          if (item.previewable) void openCodePreview(item);
+          if (item.kind === 'media') openMediaModal(item);
+          else if (item.previewable) void openCodePreview(item);
           else void revealItem(item);
         });
 
@@ -914,6 +980,9 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       };
 
       btns.appendChild(mkAct(tr('actJump'), tr('actJumpTip'), () => { scrollToItem(item); }));
+      if (item.kind === 'media') {
+        btns.appendChild(mkAct(tr('actPlay'), tr('actPlayTip'), () => { openMediaModal(item); }));
+      }
       if (item.previewable) {
         btns.appendChild(mkAct(tr('actView'), tr('actViewTip'), () => { void openCodePreview(item); }));
       }
@@ -1063,11 +1132,13 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
       const counts = {
         all: base.length,
         image: base.filter(x => x.kind === 'image').length,
+        media: base.filter(x => x.kind === 'media').length,
         package: base.filter(x => x.kind === 'package').length,
         code: base.filter(x => x.kind === 'code').length,
         doc: base.filter(x => x.kind === 'doc').length,
         other: base.filter(x => x.kind === 'other').length
       };
+      if (state.filter === 'media' && counts.media === 0) state.filter = 'all';
       if (state.filter === 'other' && counts.other === 0) state.filter = 'all';
       const tabDefs = [
         ['all', tr('tabAll') + ' (' + counts.all + ')'],
@@ -1076,6 +1147,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
         ['code', tr('tabCode') + ' (' + counts.code + ')'],
         ['doc', tr('tabDoc') + ' (' + counts.doc + ')']
       ];
+      if (counts.media > 0) tabDefs.splice(2, 0, ['media', tr('tabMedia') + ' (' + counts.media + ')']);
       if (counts.other > 0) tabDefs.push(['other', tr('tabOther') + ' (' + counts.other + ')']);
       for (const [key, label] of tabDefs) {
         const tb = document.createElement('button');
@@ -1180,6 +1252,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
 
   const onKeyDown = e => {
     if (e.key === 'Escape') {
+      if (state.mediaItem) { closeMedia(); return; }
       if (state.previewItem) { closePreview(); return; }
       if (state.lightboxIdx >= 0) { closeLightbox(); return; }
       if (state.drawerOpen) { state.drawerOpen = false; renderDrawer(); return; }
@@ -1219,10 +1292,12 @@ export function buildInjectScript({ apiBase, token, version = '1.2.0' }) {
     state.active = false;
     clearInterval(state.pollTimer);
     document.removeEventListener('keydown', onKeyDown);
+    closeMedia();
     document.getElementById(BTN_ID)?.remove();
     document.getElementById(DRAWER_ID)?.remove();
     document.getElementById(LIGHTBOX_ID)?.remove();
     document.getElementById(PREVIEW_ID)?.remove();
+    document.getElementById(MEDIA_ID)?.remove();
     document.getElementById('ptmod-ci-float-toast')?.remove();
     document.getElementById(STYLE_ID)?.remove();
   };
