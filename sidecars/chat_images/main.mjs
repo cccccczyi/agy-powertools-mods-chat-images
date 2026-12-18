@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCdpInjector, readDebugPort } from './lib/cdp.mjs';
@@ -128,6 +128,7 @@ function startLocalApiServer(getCdp) {
           name: it.name,
           ext: it.ext,
           kind: it.kind,
+          mediaType: it.mediaType || '',
           source: it.source,
           relPath: it.relPath,
           displayPath: it.absPath,
@@ -149,17 +150,18 @@ function startLocalApiServer(getCdp) {
         let abs = resolveSafeImageFile(cid, rel || id);
         if (!abs && (id || rel)) {
           const item = resolveAuthorizedResource(cid, id || rel);
-          if (item && item.kind === 'image') abs = item.absPath;
+          if (item && (item.kind === 'image' || item.kind === 'media')) abs = item.absPath;
         }
         if (!abs) {
           sendJson(res, 404, { ok: false, error: 'Not found' }, origin);
           return;
         }
         try {
-          const data = readFileSync(abs);
+          const st = statSync(abs);
+          const total = st.size;
           const headers = {
             'Content-Type': getMimeType(abs),
-            'Content-Length': String(data.length),
+            'Accept-Ranges': 'bytes',
             'Cache-Control': 'private, max-age=60',
             'X-Content-Type-Options': 'nosniff',
             'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
@@ -167,10 +169,41 @@ function startLocalApiServer(getCdp) {
           if (origin && isAllowedOrigin(origin)) {
             headers['Access-Control-Allow-Origin'] = origin;
           }
+          const rangeHeader = String(req.headers.range || '').trim();
+          if (rangeHeader) {
+            const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader);
+            if (!m || (!m[1] && !m[2]) || total === 0) {
+              res.writeHead(416, { ...headers, 'Content-Range': `bytes */${total}` });
+              res.end();
+              return;
+            }
+            let start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]));
+            let end = m[1] ? (m[2] ? Math.min(total - 1, Number(m[2])) : total - 1) : total - 1;
+            if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= total || start > end) {
+              res.writeHead(416, { ...headers, 'Content-Range': `bytes */${total}` });
+              res.end();
+              return;
+            }
+            headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+            headers['Content-Length'] = String(end - start + 1);
+            res.writeHead(206, headers);
+            const stream = createReadStream(abs, { start, end });
+            stream.on('error', () => { if (!res.destroyed) res.destroy(); });
+            stream.pipe(res);
+            return;
+          }
+          headers['Content-Length'] = String(total);
           res.writeHead(200, headers);
-          res.end(data);
+          if (total === 0) {
+            res.end();
+            return;
+          }
+          const stream = createReadStream(abs);
+          stream.on('error', () => { if (!res.destroyed) res.destroy(); });
+          stream.pipe(res);
         } catch {
-          sendJson(res, 500, { ok: false, error: 'Read failed' }, origin);
+          if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'Read failed' }, origin);
+          else res.destroy();
         }
         return;
       }
@@ -275,13 +308,16 @@ select{flex:1;min-width:130px;max-width:100%;}
 .tag.ref{background:rgba(124,58,237,.88);color:#fff;}
 .ext{padding:3px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(99,102,241,.22);color:#a5b4fc;border:1px solid rgba(129,140,248,.35);}
 .ext.package{background:rgba(245,158,11,.22);color:#fcd34d;border-color:rgba(251,191,36,.35);}
+.ext.media{background:rgba(236,72,153,.22);color:#f9a8d4;border-color:rgba(244,114,182,.35);}
 .ext.doc{background:rgba(16,185,129,.22);color:#6ee7b7;border-color:rgba(52,211,153,.35);}
 .ext.other{background:rgba(148,163,184,.22);color:#cbd5e1;border-color:rgba(148,163,184,.35);}
 body[data-ptmod-theme="light"] .thumb-wrap,body[data-ptmod-theme="light"] .fbadge{background:rgba(15,23,42,.05);}
 body[data-ptmod-theme="light"] .ext{background:rgba(79,70,229,.12);color:#3730a3;border-color:rgba(79,70,229,.28);}
 body[data-ptmod-theme="light"] .ext.package{background:rgba(217,119,6,.13);color:#92400e;border-color:rgba(217,119,6,.3);}
+body[data-ptmod-theme="light"] .ext.media{background:rgba(190,24,93,.12);color:#9d174d;border-color:rgba(190,24,93,.28);}
 body[data-ptmod-theme="light"] .ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}
 body[data-ptmod-theme="light"] .ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}
+.media-player{width:100%;max-width:86vw;max-height:74vh;border-radius:8px;outline:none;background:#000;}
 .folder{font-size:10.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .meta{padding:6px 8px;font-size:11px;display:flex;flex-direction:column;gap:2px}
 .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
@@ -333,8 +369,8 @@ const I18N = {
   zh: {
     title: '会话文件墙', newest: '最新在前', oldest: '最早在前', refresh: '刷新', langSwitch: 'EN',
     searchPh: '按文件名、扩展名或目录过滤…', srcAll: '全部来源', srcUpload: '上传', srcArtifact: '产物', srcScratch: '临时', srcRef: '引用',
-    tabAll: '全部', tabImage: '图片', tabPackage: '安装包', tabCode: '代码', tabDoc: '文档', tabOther: '其他',
-    empty: '暂无匹配的文件资源。', jump: '定位', view: '查看', path: '路径', folder: '位置',
+    tabAll: '全部', tabImage: '图片', tabMedia: '媒体', tabPackage: '安装包', tabCode: '代码', tabDoc: '文档', tabOther: '其他',
+    empty: '暂无匹配的文件资源。', jump: '定位', view: '查看', play: '播放', path: '路径', folder: '位置',
     jumpMissing: '当前页面未渲染该历史项，可直接查看或点「位置」。', jumpFail: '跳转失败，请确认会话窗口已打开。',
     copiedPath: '已复制文件路径', copiedText: '已复制源码内容', copyFail: '复制失败',
     lbPrev: '上一张', lbNext: '下一张', lbJump: '定位', lbFolder: '位置', lbClose: '关闭',
@@ -346,8 +382,8 @@ const I18N = {
   en: {
     title: 'Chat File Wall', newest: 'Newest', oldest: 'Oldest', refresh: 'Refresh', langSwitch: '中',
     searchPh: 'Filter by name, ext, or folder…', srcAll: 'All sources', srcUpload: 'Upload', srcArtifact: 'Artifact', srcScratch: 'Scratch', srcRef: 'Ref',
-    tabAll: 'All', tabImage: 'Images', tabPackage: 'Packages', tabCode: 'Code', tabDoc: 'Docs', tabOther: 'Other',
-    empty: 'No matching resources.', jump: 'Jump', view: 'View', path: 'Path', folder: 'Folder',
+    tabAll: 'All', tabImage: 'Images', tabMedia: 'Media', tabPackage: 'Packages', tabCode: 'Code', tabDoc: 'Docs', tabOther: 'Other',
+    empty: 'No matching resources.', jump: 'Jump', view: 'View', play: 'Play', path: 'Path', folder: 'Folder',
     jumpMissing: 'Item is not currently mounted in DOM. Click View or Folder.', jumpFail: 'Jump failed; ensure conversation window is open.',
     copiedPath: 'File path copied', copiedText: 'Source copied', copyFail: 'Copy failed',
     lbPrev: 'Prev', lbNext: 'Next', lbJump: 'Jump', lbFolder: 'Folder', lbClose: 'Close',
@@ -476,7 +512,38 @@ function getFiltered() {
 function closeModals() {
   lbIdx = -1;
   lbZoomed = false;
-  document.getElementById('auxModal')?.remove();
+  const m = document.getElementById('auxModal');
+  if (m) {
+    m.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.removeAttribute('src'); el.load(); } catch {} });
+    m.remove();
+  }
+}
+
+function openMediaModal(item) {
+  const cid = convSel.value;
+  let modal = document.getElementById('auxModal');
+  if (!modal) {
+    modal = document.createElement('div'); modal.id = 'auxModal'; modal.className = 'modal';
+    document.body.appendChild(modal);
+  }
+  modal.replaceChildren();
+  const stage = document.createElement('div'); stage.className = 'lb-stage';
+  stage.addEventListener('click', e => { if (e.target === stage) closeModals(); });
+  const q = item.relPath ? ('&rel=' + encodeURIComponent(item.relPath)) : ('&id=' + encodeURIComponent(item.id));
+  const src = CFG.apiBase + '/api/file?cid=' + encodeURIComponent(cid) + q + '&token=' + encodeURIComponent(CFG.token);
+  const el = document.createElement(item.mediaType === 'video' ? 'video' : 'audio');
+  el.className = 'media-player'; el.controls = true; el.preload = 'metadata'; el.autoplay = true; el.src = src;
+  el.addEventListener('click', e => e.stopPropagation());
+  stage.appendChild(el); modal.appendChild(stage);
+  const bar = document.createElement('div'); bar.className = 'lb-bar';
+  const lbl = document.createElement('span'); lbl.textContent = item.name + (item.size ? ' (' + fmtSize(item.size) + ')' : '');
+  bar.appendChild(lbl);
+  const mk = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', e => { e.stopPropagation(); fn(); }); return b; };
+  bar.appendChild(mk(tr('lbJump'), async () => { closeModals(); await doJump(cid, item); }));
+  if (item.displayPath) bar.appendChild(mk(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
+  bar.appendChild(mk(tr('lbFolder'), () => { doReveal(cid, item.id); }));
+  bar.appendChild(mk(tr('lbClose'), closeModals));
+  modal.appendChild(bar);
 }
 
 function renderLightbox(imgList) {
@@ -642,13 +709,16 @@ function renderItems() {
   const counts = {
     all: srcBase.length,
     image: srcBase.filter(x => x.kind === 'image').length,
+    media: srcBase.filter(x => x.kind === 'media').length,
     package: srcBase.filter(x => x.kind === 'package').length,
     code: srcBase.filter(x => x.kind === 'code').length,
     doc: srcBase.filter(x => x.kind === 'doc').length,
     other: srcBase.filter(x => x.kind === 'other').length
   };
+  if (curFilter === 'media' && counts.media === 0) curFilter = 'all';
   if (curFilter === 'other' && counts.other === 0) curFilter = 'all';
   const defs = [['all','tabAll'],['image','tabImage'],['package','tabPackage'],['code','tabCode'],['doc','tabDoc']];
+  if (counts.media > 0) defs.splice(2, 0, ['media','tabMedia']);
   if (counts.other > 0) defs.push(['other','tabOther']);
   for (const [k, tk] of defs) {
     const b = document.createElement('button');
@@ -696,7 +766,8 @@ function renderItems() {
       const fld = document.createElement('div'); fld.className = 'folder'; fld.textContent = item.folderHint || '';
       box.appendChild(tag); box.appendChild(ext); box.appendChild(fld);
       box.addEventListener('click', () => {
-        if (item.previewable) void openPreview(item);
+        if (item.kind === 'media') openMediaModal(item);
+        else if (item.previewable) void openPreview(item);
         else doReveal(cid, item.id);
       });
       card.appendChild(box);
@@ -712,6 +783,7 @@ function renderItems() {
     const acts = document.createElement('div'); acts.className = 'acts';
     const mkAct = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', fn); return b; };
     acts.appendChild(mkAct(tr('jump'), () => { void doJump(cid, item); }));
+    if (item.kind === 'media') acts.appendChild(mkAct(tr('play'), () => { openMediaModal(item); }));
     if (item.previewable) acts.appendChild(mkAct(tr('view'), () => { void openPreview(item); }));
     if (item.displayPath || item.relPath) acts.appendChild(mkAct(tr('path'), () => { void copyText(item.displayPath || item.relPath || item.name, tr('copiedPath')); }));
     acts.appendChild(mkAct(tr('folder'), () => { doReveal(cid, item.id); }));
