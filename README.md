@@ -38,5 +38,102 @@ Remove-Item $tmp -Recurse -Force
 # macOS / Linux（无需 Git，依赖 curl + unzip + python3）
 TMP_DIR="$(mktemp -d)"
 ZIP_URL="$(curl -fsSL https://api.github.com/repos/cccccczyi/agy-powertools-mods-chat-images/releases/latest | python3 -c "import sys,json;a=json.load(sys.stdin)['assets'];print([x['browser_download_url'] for x in a if x['name'].endswith('.zip')][0])")"
-curl -fsSL "$ZIP_URL" -o "$TMP_DIR/pkg.zip" && unzip -q "$ZIP_DIR/pkg.zip" -d "$TMP_DIR/ext"
+curl -fsSL "$ZIP_URL" -o "$TMP_DIR/pkg.zip" && unzip -q "$TMP_DIR/pkg.zip" -d "$TMP_DIR/ext"
+sh "$TMP_DIR"/ext/*/install.sh && rm -rf "$TMP_DIR"
 ```
+
+#### 方式二：Git 克隆安装
+
+```powershell
+# Windows PowerShell
+git clone https://github.com/cccccczyi/agy-powertools-mods-chat-images.git
+cd agy-powertools-mods-chat-images
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+```bash
+# macOS / Linux
+git clone https://github.com/cccccczyi/agy-powertools-mods-chat-images.git
+cd agy-powertools-mods-chat-images
+sh ./install.sh
+```
+
+#### 方式三：通过 `agy` CLI 安装
+
+```bash
+agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
+```
+
+> 提示：顶栏悬浮文件墙通过本地调试接口挂载，请确保客户端以 `--remote-debugging-port=0` 启动（`agy-powertools` 默认已自动配置）。
+
+### 运行范围与安全说明
+
+- **本地读取范围**：仅以只读方式扫描 `~/.gemini/antigravity/brain/<conversationId>/` 及其 `transcript.jsonl` 中明确引用的本地文件，并读取 `%APPDATA%/Antigravity/DevToolsActivePort`（或 macOS/Linux 对应目录）用于向本地对话页注入界面。
+- **权限与进程隔离**：全部接口监听 `127.0.0.1` 随机端口并校验随会话令牌及来源；`/api/file` 附加沙箱 CSP 响应头；不修改 `app.asar` 与 `agy-powertools/` 本体目录；前端零 `innerHTML` / `eval`。
+- **外部网络请求**：**零外部网络请求**。
+- **持久化数据**：仅在 `~/.gemini/antigravity/plugin_data/agy-powertools-mods-chat-images/` 写入 `sidecar.pid` 用于单实例接管，退出时自动清理。
+
+### 卸载方式
+
+- 在 Antigravity **Customizations > Installed** 中禁用或卸载 `agy-powertools-mods-chat-images`；或运行：
+  - Windows：`powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Mode Uninstall`
+  - macOS / Linux：`sh ./install.sh --uninstall`
+  - 也可直接删除 `~/.gemini/config/plugins/agy-powertools-mods-chat-images/` 与 `~/.gemini/antigravity/plugin_data/agy-powertools-mods-chat-images/` 并重启客户端。
+
+### 更新日志
+
+- **v1.2.1**（2026-12-18）
+  - 扩展格式识别：新增音视频（`.mp4` / `.webm` / `.mov` / `.mkv` / `.mp3` / `.wav` / `.flac` / `.ogg` 等）、动态/图标图像（`.apng` / `.jfif` / `.cur`）、多包格式（`.apks` / `.appx` / `.msixbundle` / `.lz4` / `.lzma`）、逆向与工程配置（`.smali` / `.asm` / `.patch` / `.diff` / `.pem` / `.crt` / `.tf` / `.hcl` / `.nix` 及 `Dockerfile` / `Makefile` / `Gemfile` 等无扩展名工程文件）、文档与字幕（`.wps` / `.et` / `.dps` / `.rst` / `.srt` / `.vtt` / `.ass`）；在引用列表中保留 `.so` / `.dll` / `.dex` / `.jks` / `.ttf` / `.sqlite` / `.onnx` / `.psd` 等重要文件，并屏蔽 `.ssh` / `.aws` / `.gnupg` 敏感目录。
+  - 新增媒体标签与播放：顶栏抽屉与 Aux 面板新增「媒体」动态标签及自适应弹窗播放器（`<video>` / `<audio>`），`/api/file` 支持 HTTP `Range` 分片传输（`206` / `416`）。
+  - 修复 Linux / macOS 路径解析：`scanTextForLinks` 补充 POSIX 绝对路径与无扩展名工程文件识别，修复跨平台引用扫描遗漏。
+- **v1.2.0**（2026-12-18）
+  - Aux 侧栏面板完整对齐顶栏文件墙功能：支持全部分类标签、来源筛选、消息定位、代码高亮检索、图片放大与浅/深色主题自适应。
+  - 新增中英双语一键切换（持久化存储语言偏好）。
+  - 增强 `transcript.jsonl` 多参数引用按消息时间排序与可读会话标题摘要；源码预览拦截含 `\0` 的二进制文件并确保 UTF-8 截断不乱码。
+- **v1.1.3**（2026-12-17）
+  - 将插件作者主页、仓库地址与版权信息统一更新为 `cccccczyi`。
+- **v1.1.2**（2026-12-17）
+  - 首次发布伴生插件：提供顶栏悬浮文件墙（`Alt+I`）、会话资源自动分类、全屏图片灯箱、行号代码预览、文件管理器定位及 GitHub Actions 自动构建 Release 工作流。
+
+---
+
+## English
+
+Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) that gathers every resource in your current Antigravity conversation — **images**, **audio/video** (`.mp4`, `.webm`, `.mp3`, `.wav`, etc.), **installers/archives** (`.exe`, `.apk`, `.apks`, `.msi`, `.zip`, `.7z`, etc.), **source/reverse/config files** (`.smali`, `.patch`, `.pem`, `Dockerfile`, `Makefile`, etc.), and **documents** (including `.wps`, `.srt`, etc.) — into a searchable top-bar drawer (`Alt+I`) and Auxiliary Pane view.
+
+### Key Features
+
+- **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, source filtering (`Upload`, `Artifact`, `Scratch`, `Ref`), live search, chronological toggle, readable conversation titles, and instant `EN / 中` language switching.
+- **Safe Media & Source Previews**:
+  - Full-screen image lightbox with zoom and `←` / `→` navigation, plus an inline `<video>`/`<audio>` modal with HTTP `Range` seeking support.
+  - Syntax-safe text/code modal with line numbers, in-file keyword filtering, binary `\0` guard, UTF-8 boundary-safe truncation, and one-click Copy Text / Copy Path.
+  - Adaptive high-contrast badges in both light and dark themes; clicking Folder highlights the file in Explorer/Finder without executing binaries.
+- **Message Jump**: Scrolls smoothly to the matching image, file link, or inline text mention in the conversation.
+
+### Installation
+
+Run the one-liner from the **Git-free Release Zip** section above, or clone and run `./install.ps1` (Windows) / `./install.sh` (macOS/Linux), or run:
+
+```bash
+agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
+```
+
+### Runtime Scope, Security & Uninstall
+
+- **Read-only local scan**: Only inspects `~/.gemini/antigravity/brain/<cid>/` and local file references explicitly present in `transcript.jsonl`, plus local `DevToolsActivePort`.
+- **Loopback-only & zero network**: Binds `127.0.0.1` with a per-session random token and Origin validation, attaches sandbox CSP headers on `/api/file`, never uses `innerHTML`/`eval`, never modifies `app.asar` or `agy-powertools/`, and makes **zero outbound requests**.
+- **Uninstall**: Disable/remove in **Customizations > Installed**, run `./install.ps1 -Mode Uninstall` / `sh ./install.sh --uninstall`, or delete `~/.gemini/config/plugins/agy-powertools-mods-chat-images/` and restart Antigravity.
+
+### Changelog
+
+- **v1.2.1** (2026-12-18)
+  - Expanded format coverage: added audio/video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.mp3`, `.wav`, `.flac`, `.ogg`, etc.), animated/icon images (`.apng`, `.jfif`, `.cur`), additional packages (`.apks`, `.appx`, `.msixbundle`, `.lz4`, `.lzma`), source/reverse/infra configs (`.smali`, `.asm`, `.patch`, `.diff`, `.pem`, `.crt`, `.tf`, `.hcl`, `.nix`, plus extensionless `Dockerfile`, `Makefile`, `Gemfile`, etc.), and docs/subtitles (`.wps`, `.et`, `.dps`, `.rst`, `.srt`, `.vtt`, `.ass`); kept key binary assets (`.so`, `.dll`, `.dex`, `.jks`, `.ttf`, `.sqlite`, `.onnx`, `.psd`) in `ref` results while skipping `.ssh`/`.aws`/`.gnupg`.
+  - Added dynamic `Media` tab, inline `<video>`/`<audio>` modal players in both top drawer and Aux Pane, and HTTP `Range` byte streaming (`206`/`416`) on `/api/file`.
+  - Fixed `scanTextForLinks` to match POSIX absolute file paths alongside Windows drive paths.
+- **v1.2.0** (2026-12-18)
+  - Full Aux Pane feature parity (categories, source filter, jump-to-message, code search preview, zoom lightbox, and adaptive light/dark styling).
+  - Added persistent `EN / 中` bilingual toggle, chronological transcript reference ordering, readable conversation titles, binary `\0` guard, and UTF-8 boundary-safe text truncation.
+- **v1.1.3** (2026-12-17)
+  - Updated repository, homepage, and author metadata to `cccccczyi`.
+- **v1.1.2** (2026-12-17)
+  - Initial release: top-bar floating drawer (`Alt+I`), resource scanner, image lightbox, code previewer, Explorer/Finder reveal, cross-platform installers, and automated Release workflow.
