@@ -278,8 +278,14 @@ function extractTranscriptData(cid, opts = {}) {
     for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?\.[A-Za-z0-9_-]{1,16})/g)) {
       addRef(m[0].replace(/\\\\/g, '\\'));
     }
-    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?[/\\](?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile))(?=$|[\s"'`<>|*?])/gi)) {
+    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?[/\\](?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?])/gi)) {
       addRef(m[0].replace(/\\\\/g, '\\'));
+    }
+    for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/[^\s"'`<>|*?:\r\n]*?\.[A-Za-z0-9_-]{1,16})(?=$|[\s"'`<>|*?),;\]])/g)) {
+      addRef(m[1]);
+    }
+    for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/(?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?),;\]])/gi)) {
+      addRef(m[1]);
     }
   };
 
