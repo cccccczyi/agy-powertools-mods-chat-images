@@ -53,7 +53,7 @@ test('isChatTargetUrl matches http and https loopback chat pages only', () => {
 });
 
 test('buildInjectScript outputs syntactically valid JS without broken regex escapes', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.1' });
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
   assert.doesNotThrow(() => new Function(script));
   assert.ok(script.includes(String.raw`rgba?\((\d+),\s*(\d+),\s*(\d+)`));
 });
@@ -227,12 +227,12 @@ test('aux pane inline script is syntactically valid and free of innerHTML/eval',
   assert.doesNotThrow(() => new Function(unescaped));
   assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(unescaped), false);
 
-  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.1' });
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
   assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(injectScript), false);
 });
 
 test('inject script multi-dimensional filters handle search, facets, time, size, previewable, and sort', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.1' });
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
   const now = Date.now();
   const sampleItems = [
     { id: '1', name: 'authService.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/authService.ts', previewable: true, size: 4096, mtimeMs: now - 3600000, sortTimeMs: now - 3600000 },
