@@ -86,7 +86,7 @@ export function isChatTargetUrl(url) {
   return /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(url || ''));
 }
 
-export function createCdpInjector({ apiBase, token, version = '1.2.1' }) {
+export function createCdpInjector({ apiBase, token, version = '1.2.2' }) {
   let timer = null;
   let running = false;
   let inFlight = false;

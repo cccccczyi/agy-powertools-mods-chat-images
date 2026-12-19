@@ -1,4 +1,4 @@
-export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
+export function buildInjectScript({ apiBase, token, version = '1.2.2' }) {
   const cfg = JSON.stringify({ apiBase, token, version });
   return `(() => {
   const CFG = ${cfg};
