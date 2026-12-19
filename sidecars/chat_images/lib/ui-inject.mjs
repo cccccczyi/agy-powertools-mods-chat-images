@@ -5,6 +5,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
   const EXT_ID = 'agy-powertools-mods-chat-images';
   const STATE_KEY = '__ptmodChatImagesState';
   const LANG_STORAGE_KEY = 'ptmod-ci-lang';
+  const FILTERS_OPEN_KEY = 'ptmod-ci-filters-open';
   const prev = window[STATE_KEY];
   if (prev && prev.apiBase === CFG.apiBase && prev.token === CFG.token && prev.version === CFG.version && prev.active) {
     if (typeof prev.ensureMounted === 'function') prev.ensureMounted();
@@ -22,21 +23,64 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
   }
 
+  function detectInitialFiltersOpen() {
+    try {
+      const saved = localStorage.getItem(FILTERS_OPEN_KEY);
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch {}
+    return true;
+  }
+
   const I18N = {
     zh: {
       drawerTitle: '当前会话文件墙',
       btnTip: '当前会话文件墙 (Alt+I)',
-      newest: '最新在前',
-      oldest: '最早在前',
+      sortTimeDesc: '最新在前',
+      sortTimeAsc: '最早在前',
+      sortNameAsc: '名称 A-Z',
+      sortNameDesc: '名称 Z-A',
+      sortSizeDesc: '体积大-小',
+      sortSizeAsc: '体积小-大',
+      sortTip: '点击切换当前排序方向',
       refresh: '刷新',
       close: '关闭',
-      searchPh: '按文件名、扩展名或目录过滤…',
+      searchPh: '搜索名称/路径/扩展名，支持空格与 -排除…',
+      filterBtn: '筛选',
+      filterCollapse: '收起',
+      filterTip: '展开或收起多维筛选条件',
+      resetFilters: '重置',
+      resetAllBtn: '重置筛选',
       srcAll: '全部来源',
       srcUpload: '上传',
       srcArtifact: '产物',
       srcScratch: '临时',
       srcRef: '引用',
       srcDom: '页面',
+      extAll: '全部格式',
+      folderAll: '全部目录',
+      convRoot: '会话根目录',
+      timeAll: '全部时间',
+      timeToday: '今天',
+      time24h: '近 24 小时',
+      time7d: '近 7 天',
+      time30d: '近 30 天',
+      sizeAll: '全部大小',
+      sizeLt10k: '< 10 KB',
+      size10k1m: '10 KB - 1 MB',
+      size1m10m: '1 - 10 MB',
+      sizeGt10m: '>= 10 MB',
+      previewOnly: '仅可预览',
+      statFiltered: '匹配 {shown} / {total}',
+      statTotal: '共 {total} 项',
+      chipKind: '类型',
+      chipSrc: '来源',
+      chipExt: '格式',
+      chipFolder: '目录',
+      chipTime: '时间',
+      chipSize: '大小',
+      chipSearch: '搜索',
+      chipRemoveTip: '移除此筛选',
       tabAll: '全部',
       tabImage: '图片',
       tabMedia: '媒体',
@@ -47,6 +91,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       noCid: '当前未进入具体会话页面，打开任意历史会话后即可查看该会话全部资源。',
       loading: '正在加载当前会话文件…',
       empty: '暂无匹配的图片、安装包或代码文件。',
+      emptyFiltered: '当前筛选条件下无匹配文件。',
       actJump: '定位',
       actJumpTip: '定位到对话中的对应位置',
       actView: '查看',
@@ -82,17 +127,51 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     en: {
       drawerTitle: 'Chat File Wall',
       btnTip: 'Chat File Wall (Alt+I)',
-      newest: 'Newest',
-      oldest: 'Oldest',
+      sortTimeDesc: 'Newest',
+      sortTimeAsc: 'Oldest',
+      sortNameAsc: 'Name A-Z',
+      sortNameDesc: 'Name Z-A',
+      sortSizeDesc: 'Largest',
+      sortSizeAsc: 'Smallest',
+      sortTip: 'Click to flip sort direction',
       refresh: 'Refresh',
       close: 'Close',
-      searchPh: 'Filter by name, ext, or folder…',
+      searchPh: 'Search name/path/ext (space=AND, -exclude)…',
+      filterBtn: 'Filters',
+      filterCollapse: 'Hide',
+      filterTip: 'Toggle multi-criteria filters',
+      resetFilters: 'Reset',
+      resetAllBtn: 'Reset filters',
       srcAll: 'All sources',
       srcUpload: 'Upload',
       srcArtifact: 'Artifact',
       srcScratch: 'Scratch',
       srcRef: 'Ref',
       srcDom: 'Page',
+      extAll: 'All types',
+      folderAll: 'All folders',
+      convRoot: 'Conv root',
+      timeAll: 'Any time',
+      timeToday: 'Today',
+      time24h: 'Last 24h',
+      time7d: 'Last 7d',
+      time30d: 'Last 30d',
+      sizeAll: 'Any size',
+      sizeLt10k: '< 10 KB',
+      size10k1m: '10 KB - 1 MB',
+      size1m10m: '1 - 10 MB',
+      sizeGt10m: '>= 10 MB',
+      previewOnly: 'Previewable',
+      statFiltered: '{shown} / {total}',
+      statTotal: '{total} items',
+      chipKind: 'Kind',
+      chipSrc: 'Source',
+      chipExt: 'Ext',
+      chipFolder: 'Folder',
+      chipTime: 'Time',
+      chipSize: 'Size',
+      chipSearch: 'Query',
+      chipRemoveTip: 'Remove filter',
       tabAll: 'All',
       tabImage: 'Images',
       tabMedia: 'Media',
@@ -103,6 +182,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       noCid: 'Open any conversation to inspect all of its images, installers, code, and docs.',
       loading: 'Scanning conversation resources…',
       empty: 'No matching images, packages, or source files.',
+      emptyFiltered: 'No files match the active filters.',
       actJump: 'Jump',
       actJumpTip: 'Scroll to message in conversation',
       actView: 'View',
@@ -148,8 +228,14 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     itemsSig: '',
     filter: 'all',
     sourceFilter: 'all',
+    extFilter: 'all',
+    folderFilter: 'all',
+    timeFilter: 'all',
+    sizeFilter: 'all',
+    previewOnly: false,
     search: '',
-    sortDesc: true,
+    sortMode: 'time_desc',
+    filtersOpen: detectInitialFiltersOpen(),
     drawerOpen: false,
     lightboxIdx: -1,
     zoomed: false,
@@ -243,10 +329,26 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       '.ptmod-ci-tabs{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px 6px;flex-wrap:wrap;}',
       '.ptmod-ci-tab{border:1px solid var(--border,rgba(255,255,255,.12));background:transparent;color:var(--muted-foreground,#94a3b8);border-radius:999px;padding:3px 9px;font-size:11.5px;cursor:pointer;}',
       '.ptmod-ci-tab[data-active="1"]{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff;}',
-      '.ptmod-ci-search-wrap{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 12px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
+      '.ptmod-ci-search-wrap{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 12px 8px;}',
       '.ptmod-ci-search{flex:1;min-width:0;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:color-mix(in srgb,var(--foreground,#fff) 4%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:12px;outline:none;box-sizing:border-box;}',
-      '.ptmod-ci-search:focus,.ptmod-ci-srcsel:focus,.ptmod-ci-pv-filter:focus{border-color:var(--primary,#3b82f6);}',
-      '.ptmod-ci-srcsel{flex:0 0 auto;height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:var(--card,#1e293b);color:var(--foreground,#f1f5f9);font:inherit;font-size:11.5px;outline:none;cursor:pointer;}',
+      '.ptmod-ci-search:focus,.ptmod-ci-srcsel:focus,.ptmod-ci-fsel:focus,.ptmod-ci-pv-filter:focus{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-srcsel,.ptmod-ci-fsel{width:100%;min-width:0;height:26px;padding:0 6px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.12));background:var(--card,#1e293b);color:var(--foreground,#f1f5f9);font:inherit;font-size:11px;outline:none;cursor:pointer;box-sizing:border-box;}',
+      '.ptmod-ci-ftoggle,.ptmod-ci-resetbtn{flex:0 0 auto;height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:var(--muted-foreground,#94a3b8);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;}',
+      '.ptmod-ci-ftoggle:hover,.ptmod-ci-resetbtn:hover{border-color:var(--primary,#3b82f6);color:var(--foreground,#f1f5f9);}',
+      '.ptmod-ci-ftoggle[data-open="1"],.ptmod-ci-ftoggle[data-active="1"]{background:color-mix(in srgb,var(--primary,#3b82f6) 16%,transparent);border-color:color-mix(in srgb,var(--primary,#3b82f6) 55%,var(--border,rgba(255,255,255,.14)));color:var(--foreground,#f1f5f9);}',
+      '.ptmod-ci-filters{flex:0 0 auto;padding:0 12px 8px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
+      '.ptmod-ci-filters-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}',
+      '.ptmod-ci-filters-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px;}',
+      '.ptmod-ci-pvtoggle{border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:var(--muted-foreground,#94a3b8);border-radius:999px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;}',
+      '.ptmod-ci-pvtoggle:hover{border-color:var(--primary,#3b82f6);color:var(--foreground,#f1f5f9);}',
+      '.ptmod-ci-pvtoggle[data-active="1"]{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff;}',
+      '.ptmod-ci-fstat{font-size:11px;color:var(--muted-foreground,#94a3b8);white-space:nowrap;}',
+      '.ptmod-ci-chips{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:5px;padding:6px 12px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
+      '.ptmod-ci-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--primary,#3b82f6) 45%,var(--border,rgba(255,255,255,.14)));background:color-mix(in srgb,var(--primary,#3b82f6) 14%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:10.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.ptmod-ci-chip:hover{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-empty-btn{margin-top:10px;border:1px solid var(--border,rgba(255,255,255,.18));background:var(--secondary,rgba(255,255,255,.08));color:var(--foreground,#f1f5f9);border-radius:7px;padding:5px 12px;font:inherit;font-size:11.5px;cursor:pointer;}',
+      '.ptmod-ci-empty-btn:hover{border-color:var(--primary,#3b82f6);}',
+      '.ptmod-ci-drawer-sep{flex:0 0 auto;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
       '.ptmod-ci-body{flex:1 1 auto;min-height:0;padding:10px 12px;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:10px;}',
       '.ptmod-ci-empty{grid-column:1 / -1;padding:28px 12px;text-align:center;color:var(--muted-foreground,#94a3b8);font-size:12px;line-height:1.6;}',
       '.ptmod-ci-card{display:flex;flex-direction:column;min-height:190px;border-radius:9px;border:1px solid var(--border,rgba(255,255,255,.1));background:color-mix(in srgb,var(--foreground,#fff) 3%,transparent);overflow:hidden;transition:border-color .14s ease;}',
@@ -266,7 +368,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       '[data-ptmod-theme="light"] .ptmod-ci-ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}',
       '.ptmod-ci-media-player{max-width:90vw;max-height:76vh;width:min(820px,90vw);border-radius:8px;outline:none;background:#000;}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}',
-      '[data-ptmod-theme="light"] .ptmod-ci-srcsel{background:var(--background,#fff);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-srcsel,[data-ptmod-theme="light"] .ptmod-ci-fsel{background:var(--background,#fff);}',
+      '[data-ptmod-theme="light"] .ptmod-ci-ftoggle[data-open="1"],[data-ptmod-theme="light"] .ptmod-ci-ftoggle[data-active="1"],[data-ptmod-theme="light"] .ptmod-ci-chip{color:#1e293b;}',
       '.ptmod-ci-folder{font-size:10.5px;color:var(--muted-foreground,#94a3b8);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.ptmod-ci-tag{position:absolute;top:6px;left:6px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:600;background:rgba(15,23,42,.78);color:#e2e8f0;backdrop-filter:blur(4px);}',
       '.ptmod-ci-tag.upload{background:rgba(37,99,235,.88);color:#fff;}',
@@ -472,14 +575,17 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       state.search = '';
       state.filter = 'all';
       state.sourceFilter = 'all';
+      state.extFilter = 'all';
+      state.folderFilter = 'all';
+      state.timeFilter = 'all';
+      state.sizeFilter = 'all';
+      state.previewOnly = false;
       closeLightbox();
       closePreview();
       closeMedia();
       const drawer = document.getElementById(DRAWER_ID);
       const inp = drawer?.querySelector('.ptmod-ci-search');
       if (inp) inp.value = '';
-      const sel = drawer?.querySelector('.ptmod-ci-srcsel');
-      if (sel) sel.value = 'all';
       const body = drawer?.querySelector('.ptmod-ci-body');
       if (body) body.scrollTop = 0;
     }
@@ -554,23 +660,182 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     }
   }
 
-  function sourceMatchedItems() {
-    if (state.sourceFilter === 'all') return state.items;
-    return state.items.filter(x => x.source === state.sourceFilter);
+  function parseSearchQuery(raw) {
+    const tokens = String(raw || '').trim().toLowerCase().split(/\\s+/).filter(Boolean);
+    const inc = [];
+    const exc = [];
+    for (const t of tokens) {
+      if (t.length > 1 && t.startsWith('-')) {
+        const val = t.slice(1);
+        exc.push(val.startsWith('*.') && val.length > 2 ? val.slice(1) : val);
+      } else {
+        inc.push(t.startsWith('*.') && t.length > 2 ? t.slice(1) : t);
+      }
+    }
+    return { inc, exc };
+  }
+
+  function itemMatchesSearch(item, parsed) {
+    if (!parsed.inc.length && !parsed.exc.length) return true;
+    const hay = [
+      item.name || '',
+      item.ext || '',
+      item.folderHint || '',
+      folderLabel(item.folderHint || ''),
+      item.relPath || '',
+      item.displayPath || ''
+    ].join('\\n').toLowerCase();
+    for (const t of parsed.inc) {
+      if (!hay.includes(t)) return false;
+    }
+    for (const t of parsed.exc) {
+      if (hay.includes(t)) return false;
+    }
+    return true;
+  }
+
+  function itemMatchesTime(item, timeFilter, nowMs, todayStartMs) {
+    if (!timeFilter || timeFilter === 'all') return true;
+    const ts = Number(item.sortTimeMs || item.mtimeMs || 0);
+    if (!ts) return false;
+    if (timeFilter === 'today') return ts >= todayStartMs;
+    if (timeFilter === '24h') return ts >= nowMs - 86400000;
+    if (timeFilter === '7d') return ts >= nowMs - 7 * 86400000;
+    if (timeFilter === '30d') return ts >= nowMs - 30 * 86400000;
+    return true;
+  }
+
+  function itemMatchesSize(item, sizeFilter) {
+    if (!sizeFilter || sizeFilter === 'all') return true;
+    if (item.source === 'dom') return false;
+    const sz = Number(item.size || 0);
+    if (sizeFilter === 'lt10k') return sz < 10240;
+    if (sizeFilter === '10k_1m') return sz >= 10240 && sz < 1048576;
+    if (sizeFilter === '1m_10m') return sz >= 1048576 && sz < 10485760;
+    if (sizeFilter === 'gt10m') return sz >= 10485760;
+    return true;
+  }
+
+  function filterItems(skipKey = '') {
+    const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(state.search);
+    const nowMs = Date.now();
+    const d = new Date(nowMs);
+    d.setHours(0, 0, 0, 0);
+    const todayStartMs = d.getTime();
+    return state.items.filter(item => {
+      if (skipKey !== 'source' && state.sourceFilter !== 'all' && item.source !== state.sourceFilter) return false;
+      if (skipKey !== 'kind' && state.filter !== 'all' && item.kind !== state.filter) return false;
+      if (skipKey !== 'ext' && state.extFilter !== 'all' && String(item.ext || '') !== state.extFilter) return false;
+      if (skipKey !== 'folder' && state.folderFilter !== 'all' && String(item.folderHint || '') !== state.folderFilter) return false;
+      if (skipKey !== 'time' && !itemMatchesTime(item, state.timeFilter, nowMs, todayStartMs)) return false;
+      if (skipKey !== 'size' && !itemMatchesSize(item, state.sizeFilter)) return false;
+      if (skipKey !== 'preview' && state.previewOnly && !item.previewable) return false;
+      if (!itemMatchesSearch(item, parsed)) return false;
+      return true;
+    });
+  }
+
+  function sortItemsList(list) {
+    const mode = state.sortMode || 'time_desc';
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+    const byTime = (a, b) => (Number(a.sortTimeMs || a.mtimeMs || 0) - Number(b.sortTimeMs || b.mtimeMs || 0)) || ((a.refSeq || 0) - (b.refSeq || 0));
+    const out = [...list];
+    out.sort((a, b) => {
+      if (mode === 'time_asc') return byTime(a, b) || byName(a, b);
+      if (mode === 'name_asc') return byName(a, b) || byTime(b, a);
+      if (mode === 'name_desc') return byName(b, a) || byTime(b, a);
+      if (mode === 'size_desc') return (Number(b.size || 0) - Number(a.size || 0)) || byName(a, b);
+      if (mode === 'size_asc') return (Number(a.size || 0) - Number(b.size || 0)) || byName(a, b);
+      return byTime(b, a) || byName(a, b);
+    });
+    return out;
   }
 
   function filteredItems() {
-    const q = state.search.trim().toLowerCase();
-    let base = sourceMatchedItems();
-    if (state.filter !== 'all') base = base.filter(x => x.kind === state.filter);
-    if (q) {
-      base = base.filter(x =>
-        String(x.name || '').toLowerCase().includes(q) ||
-        String(x.folderHint || '').toLowerCase().includes(q) ||
-        String(x.ext || '').toLowerCase().includes(q)
-      );
-    }
-    return state.sortDesc ? [...base].reverse() : base;
+    return sortItemsList(filterItems(''));
+  }
+
+  function activeFilterCount(includeSearch = true, includeKind = true) {
+    let n = 0;
+    if (includeKind && state.filter !== 'all') n += 1;
+    if (state.sourceFilter !== 'all') n += 1;
+    if (state.extFilter !== 'all') n += 1;
+    if (state.folderFilter !== 'all') n += 1;
+    if (state.timeFilter !== 'all') n += 1;
+    if (state.sizeFilter !== 'all') n += 1;
+    if (state.previewOnly) n += 1;
+    if (includeSearch && state.search.trim()) n += 1;
+    return n;
+  }
+
+  function sortLabel(mode) {
+    if (mode === 'time_asc') return tr('sortTimeAsc');
+    if (mode === 'name_asc') return tr('sortNameAsc');
+    if (mode === 'name_desc') return tr('sortNameDesc');
+    if (mode === 'size_desc') return tr('sortSizeDesc');
+    if (mode === 'size_asc') return tr('sortSizeAsc');
+    return tr('sortTimeDesc');
+  }
+
+  function timeLabel(v) {
+    if (v === 'today') return tr('timeToday');
+    if (v === '24h') return tr('time24h');
+    if (v === '7d') return tr('time7d');
+    if (v === '30d') return tr('time30d');
+    return tr('timeAll');
+  }
+
+  function sizeLabel(v) {
+    if (v === 'lt10k') return tr('sizeLt10k');
+    if (v === '10k_1m') return tr('size10k1m');
+    if (v === '1m_10m') return tr('size1m10m');
+    if (v === 'gt10m') return tr('sizeGt10m');
+    return tr('sizeAll');
+  }
+
+  function kindLabel(k) {
+    if (k === 'image') return tr('tabImage');
+    if (k === 'media') return tr('tabMedia');
+    if (k === 'package') return tr('tabPackage');
+    if (k === 'code') return tr('tabCode');
+    if (k === 'doc') return tr('tabDoc');
+    if (k === 'other') return tr('tabOther');
+    return tr('tabAll');
+  }
+
+  function folderLabel(raw) {
+    if (!raw) return '';
+    if (raw === '会话根目录' && state.lang === 'en') return tr('convRoot');
+    return raw;
+  }
+
+  function resetAllFilters() {
+    state.search = '';
+    state.filter = 'all';
+    state.sourceFilter = 'all';
+    state.extFilter = 'all';
+    state.folderFilter = 'all';
+    state.timeFilter = 'all';
+    state.sizeFilter = 'all';
+    state.previewOnly = false;
+    const inp = document.getElementById(DRAWER_ID)?.querySelector('.ptmod-ci-search');
+    if (inp) inp.value = '';
+    updateFilterChrome();
+    renderBodyOnly();
+  }
+
+  function flipSortDirection() {
+    const map = {
+      time_desc: 'time_asc',
+      time_asc: 'time_desc',
+      name_asc: 'name_desc',
+      name_desc: 'name_asc',
+      size_desc: 'size_asc',
+      size_asc: 'size_desc'
+    };
+    state.sortMode = map[state.sortMode] || 'time_desc';
+    updateFilterChrome();
+    renderBodyOnly();
   }
 
   function closeLightbox() {
@@ -896,7 +1161,18 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     if (list.length === 0) {
       const emp = document.createElement('div');
       emp.className = 'ptmod-ci-empty';
-      emp.textContent = state.loading ? tr('loading') : tr('empty');
+      const hasF = activeFilterCount(true, true) > 0 && state.items.length > 0;
+      emp.textContent = state.loading ? tr('loading') : (hasF ? tr('emptyFiltered') : tr('empty'));
+      if (!state.loading && hasF) {
+        const br = document.createElement('br');
+        const rb = document.createElement('button');
+        rb.type = 'button';
+        rb.className = 'ptmod-ci-empty-btn';
+        rb.textContent = tr('resetAllBtn');
+        rb.addEventListener('click', resetAllFilters);
+        emp.appendChild(br);
+        emp.appendChild(rb);
+      }
       body.appendChild(emp);
       return;
     }
@@ -943,7 +1219,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
 
         const fld = document.createElement('div');
         fld.className = 'ptmod-ci-folder';
-        fld.textContent = item.folderHint || '';
+        fld.textContent = folderLabel(item.folderHint || '');
         box.appendChild(fld);
         card.appendChild(box);
       }
@@ -1002,16 +1278,24 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     if (prevScrollTop > 0) body.scrollTop = prevScrollTop;
   }
 
-  function populateSourceSelect(sel) {
+  function populateSourceSelect(sel, baseItems) {
     const prev = state.sourceFilter || 'all';
+    const counts = new Map();
+    for (const it of baseItems) {
+      const s = String(it.source || '');
+      if (s) counts.set(s, (counts.get(s) || 0) + 1);
+    }
     sel.replaceChildren();
     const opts = [
       ['all', tr('srcAll')],
-      ['upload', tr('srcUpload')],
-      ['artifact', tr('srcArtifact')],
-      ['scratch', tr('srcScratch')],
-      ['ref', tr('srcRef')]
+      ['upload', tr('srcUpload') + ' (' + (counts.get('upload') || 0) + ')'],
+      ['artifact', tr('srcArtifact') + ' (' + (counts.get('artifact') || 0) + ')'],
+      ['scratch', tr('srcScratch') + ' (' + (counts.get('scratch') || 0) + ')'],
+      ['ref', tr('srcRef') + ' (' + (counts.get('ref') || 0) + ')']
     ];
+    if (state.items.some(x => x.source === 'dom') || prev === 'dom') {
+      opts.push(['dom', tr('srcDom') + ' (' + (counts.get('dom') || 0) + ')']);
+    }
     for (const [val, text] of opts) {
       const o = document.createElement('option');
       o.value = val;
@@ -1019,6 +1303,210 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       sel.appendChild(o);
     }
     sel.value = prev;
+  }
+
+  function populateFacetSelect(sel, allText, baseItems, valFn, labelFn, curVal) {
+    const counts = new Map();
+    for (const it of baseItems) {
+      const v = String(valFn(it) || '');
+      if (!v) continue;
+      counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    const entries = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+    sel.replaceChildren();
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = allText;
+    sel.appendChild(allOpt);
+    if (curVal !== 'all' && !counts.has(curVal)) {
+      const keepOpt = document.createElement('option');
+      keepOpt.value = curVal;
+      keepOpt.textContent = labelFn(curVal) + ' (0)';
+      sel.appendChild(keepOpt);
+    }
+    for (const [val, cnt] of entries) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = labelFn(val) + ' (' + cnt + ')';
+      sel.appendChild(o);
+    }
+    sel.value = curVal;
+  }
+
+  function populateStaticSelect(sel, opts, curVal) {
+    sel.replaceChildren();
+    for (const [val, text] of opts) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = text;
+      sel.appendChild(o);
+    }
+    sel.value = curVal;
+  }
+
+  function updateFilterChrome() {
+    const drawer = document.getElementById(DRAWER_ID);
+    if (!drawer) return;
+    drawer.setAttribute('data-ptmod-theme', detectThemeMode());
+
+    const hasMediaAny = state.items.some(x => x.kind === 'media');
+    const hasOtherAny = state.items.some(x => x.kind === 'other');
+    if (state.filter === 'media' && !hasMediaAny) state.filter = 'all';
+    if (state.filter === 'other' && !hasOtherAny) state.filter = 'all';
+
+    const shownCount = filteredItems().length;
+    const totalCount = state.items.length;
+    const totalActive = activeFilterCount(true, true);
+    const panelActive = activeFilterCount(false, false);
+
+    const titleTxt = drawer.querySelector('.ptmod-ci-title-txt');
+    if (titleTxt) titleTxt.textContent = tr('drawerTitle');
+    const sub = drawer.querySelector('.ptmod-ci-sub');
+    if (sub) sub.textContent = totalActive > 0 ? '(' + shownCount + '/' + totalCount + ')' : '(' + totalCount + ')';
+    const langBtn = drawer.querySelector('.ptmod-ci-langbtn');
+    if (langBtn) langBtn.textContent = tr('langSwitch');
+    const sortBtn = drawer.querySelector('.ptmod-ci-sortbtn');
+    if (sortBtn) {
+      sortBtn.textContent = sortLabel(state.sortMode);
+      sortBtn.title = tr('sortTip');
+    }
+    const refBtn = drawer.querySelector('.ptmod-ci-refbtn');
+    if (refBtn) refBtn.textContent = tr('refresh');
+    const closeBtn = drawer.querySelector('.ptmod-ci-closebtn');
+    if (closeBtn) closeBtn.textContent = tr('close');
+    const inp = drawer.querySelector('.ptmod-ci-search');
+    if (inp) inp.placeholder = tr('searchPh');
+
+    const fToggle = drawer.querySelector('.ptmod-ci-ftoggle');
+    if (fToggle) {
+      fToggle.textContent = (state.filtersOpen ? tr('filterCollapse') : tr('filterBtn')) + (panelActive > 0 ? ' (' + panelActive + ')' : '');
+      fToggle.title = tr('filterTip');
+      fToggle.setAttribute('data-open', state.filtersOpen ? '1' : '0');
+      fToggle.setAttribute('data-active', panelActive > 0 ? '1' : '0');
+      fToggle.setAttribute('aria-expanded', state.filtersOpen ? 'true' : 'false');
+    }
+    const resetBtn = drawer.querySelector('.ptmod-ci-resetbtn');
+    if (resetBtn) {
+      resetBtn.textContent = tr('resetFilters');
+      resetBtn.style.display = totalActive > 0 ? '' : 'none';
+    }
+
+    const sw = drawer.querySelector('.ptmod-ci-search-wrap');
+    if (sw) sw.classList.toggle('ptmod-ci-drawer-sep', !state.filtersOpen && totalActive === 0);
+
+    const filtersBox = drawer.querySelector('.ptmod-ci-filters');
+    if (filtersBox) filtersBox.style.display = state.filtersOpen ? 'flex' : 'none';
+
+    const srcSel = drawer.querySelector('.ptmod-ci-srcsel');
+    if (srcSel) populateSourceSelect(srcSel, filterItems('source'));
+    const extSel = drawer.querySelector('.ptmod-ci-extsel');
+    if (extSel) populateFacetSelect(extSel, tr('extAll'), filterItems('ext'), x => x.ext, v => v, state.extFilter);
+    const folderSel = drawer.querySelector('.ptmod-ci-foldersel');
+    if (folderSel) populateFacetSelect(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, folderLabel, state.folderFilter);
+    const timeSel = drawer.querySelector('.ptmod-ci-timesel');
+    if (timeSel) {
+      populateStaticSelect(timeSel, [
+        ['all', tr('timeAll')],
+        ['today', tr('timeToday')],
+        ['24h', tr('time24h')],
+        ['7d', tr('time7d')],
+        ['30d', tr('time30d')]
+      ], state.timeFilter);
+    }
+    const sizeSel = drawer.querySelector('.ptmod-ci-sizesel');
+    if (sizeSel) {
+      populateStaticSelect(sizeSel, [
+        ['all', tr('sizeAll')],
+        ['lt10k', tr('sizeLt10k')],
+        ['10k_1m', tr('size10k1m')],
+        ['1m_10m', tr('size1m10m')],
+        ['gt10m', tr('sizeGt10m')]
+      ], state.sizeFilter);
+    }
+    const sortSel = drawer.querySelector('.ptmod-ci-sortsel');
+    if (sortSel) {
+      populateStaticSelect(sortSel, [
+        ['time_desc', tr('sortTimeDesc')],
+        ['time_asc', tr('sortTimeAsc')],
+        ['name_asc', tr('sortNameAsc')],
+        ['name_desc', tr('sortNameDesc')],
+        ['size_desc', tr('sortSizeDesc')],
+        ['size_asc', tr('sortSizeAsc')]
+      ], state.sortMode);
+    }
+
+    const pvBtn = drawer.querySelector('.ptmod-ci-pvtoggle');
+    if (pvBtn) {
+      const pvCount = filterItems('preview').filter(x => x.previewable).length;
+      pvBtn.textContent = tr('previewOnly') + ' (' + pvCount + ')';
+      pvBtn.setAttribute('data-active', state.previewOnly ? '1' : '0');
+    }
+    const fStat = drawer.querySelector('.ptmod-ci-fstat');
+    if (fStat) {
+      fStat.textContent = totalActive > 0
+        ? tr('statFiltered', { shown: shownCount, total: totalCount })
+        : tr('statTotal', { total: totalCount });
+    }
+
+    const tabs = drawer.querySelector('.ptmod-ci-tabs');
+    if (tabs) {
+      tabs.replaceChildren();
+      const base = filterItems('kind');
+      const counts = {
+        all: base.length,
+        image: base.filter(x => x.kind === 'image').length,
+        media: base.filter(x => x.kind === 'media').length,
+        package: base.filter(x => x.kind === 'package').length,
+        code: base.filter(x => x.kind === 'code').length,
+        doc: base.filter(x => x.kind === 'doc').length,
+        other: base.filter(x => x.kind === 'other').length
+      };
+      const tabDefs = [
+        ['all', tr('tabAll') + ' (' + counts.all + ')'],
+        ['image', tr('tabImage') + ' (' + counts.image + ')'],
+        ['package', tr('tabPackage') + ' (' + counts.package + ')'],
+        ['code', tr('tabCode') + ' (' + counts.code + ')'],
+        ['doc', tr('tabDoc') + ' (' + counts.doc + ')']
+      ];
+      if (hasMediaAny || counts.media > 0) tabDefs.splice(2, 0, ['media', tr('tabMedia') + ' (' + counts.media + ')']);
+      if (hasOtherAny || counts.other > 0) tabDefs.push(['other', tr('tabOther') + ' (' + counts.other + ')']);
+      for (const [key, label] of tabDefs) {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ptmod-ci-tab';
+        tb.setAttribute('data-active', state.filter === key ? '1' : '0');
+        tb.textContent = label;
+        tb.addEventListener('click', () => { state.filter = key; updateFilterChrome(); renderBodyOnly(); });
+        tabs.appendChild(tb);
+      }
+    }
+
+    const chipsEl = drawer.querySelector('.ptmod-ci-chips');
+    if (chipsEl) {
+      chipsEl.replaceChildren();
+      const chips = [];
+      if (state.filter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(state.filter), () => { state.filter = 'all'; }]);
+      if (state.sourceFilter !== 'all') chips.push([tr('chipSrc') + ': ' + sourceLabel(state.sourceFilter), () => { state.sourceFilter = 'all'; }]);
+      if (state.extFilter !== 'all') chips.push([tr('chipExt') + ': ' + state.extFilter, () => { state.extFilter = 'all'; }]);
+      if (state.folderFilter !== 'all') chips.push([tr('chipFolder') + ': ' + folderLabel(state.folderFilter), () => { state.folderFilter = 'all'; }]);
+      if (state.timeFilter !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(state.timeFilter), () => { state.timeFilter = 'all'; }]);
+      if (state.sizeFilter !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(state.sizeFilter), () => { state.sizeFilter = 'all'; }]);
+      if (state.previewOnly) chips.push([tr('previewOnly'), () => { state.previewOnly = false; }]);
+      if (state.search.trim()) chips.push([tr('chipSearch') + ': ' + state.search.trim(), () => {
+        state.search = '';
+        if (inp) inp.value = '';
+      }]);
+      chipsEl.style.display = chips.length ? 'flex' : 'none';
+      for (const [label, clearFn] of chips) {
+        const ch = document.createElement('button');
+        ch.type = 'button';
+        ch.className = 'ptmod-ci-chip';
+        ch.title = tr('chipRemoveTip');
+        ch.textContent = label + ' ×';
+        ch.addEventListener('click', () => { clearFn(); updateFilterChrome(); renderBodyOnly(); });
+        chipsEl.appendChild(ch);
+      }
+    }
   }
 
   function renderDrawer() {
@@ -1055,13 +1543,14 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       langBtn.addEventListener('click', () => {
         state.lang = state.lang === 'zh' ? 'en' : 'zh';
         try { localStorage.setItem(LANG_STORAGE_KEY, state.lang); } catch {}
-        renderDrawer();
+        updateFilterChrome();
+        renderBodyOnly();
         updateButtonState();
       });
       const sortBtn = document.createElement('button');
       sortBtn.type = 'button';
       sortBtn.className = 'ptmod-ci-iconbtn ptmod-ci-sortbtn';
-      sortBtn.addEventListener('click', () => { state.sortDesc = !state.sortDesc; renderDrawer(); });
+      sortBtn.addEventListener('click', flipSortDirection);
       const refBtn = document.createElement('button');
       refBtn.type = 'button';
       refBtn.className = 'ptmod-ci-iconbtn ptmod-ci-refbtn';
@@ -1089,17 +1578,59 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       inp.value = state.search;
       inp.addEventListener('input', () => {
         state.search = inp.value;
+        updateFilterChrome();
         renderBodyOnly();
       });
-      const srcSel = document.createElement('select');
-      srcSel.className = 'ptmod-ci-srcsel';
-      srcSel.addEventListener('change', () => {
-        state.sourceFilter = srcSel.value;
-        renderDrawer();
+      const fToggle = document.createElement('button');
+      fToggle.type = 'button';
+      fToggle.className = 'ptmod-ci-ftoggle';
+      fToggle.addEventListener('click', () => {
+        state.filtersOpen = !state.filtersOpen;
+        try { localStorage.setItem(FILTERS_OPEN_KEY, state.filtersOpen ? '1' : '0'); } catch {}
+        updateFilterChrome();
       });
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'ptmod-ci-resetbtn';
+      resetBtn.addEventListener('click', resetAllFilters);
       sw.appendChild(inp);
-      sw.appendChild(srcSel);
+      sw.appendChild(fToggle);
+      sw.appendChild(resetBtn);
       drawer.appendChild(sw);
+
+      const filtersBox = document.createElement('div');
+      filtersBox.className = 'ptmod-ci-filters';
+      const fGrid = document.createElement('div');
+      fGrid.className = 'ptmod-ci-filters-grid';
+      const mkSel = (cls, onChange) => {
+        const s = document.createElement('select');
+        s.className = cls;
+        s.addEventListener('change', () => { onChange(s.value); updateFilterChrome(); renderBodyOnly(); });
+        return s;
+      };
+      fGrid.appendChild(mkSel('ptmod-ci-srcsel', v => { state.sourceFilter = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-extsel', v => { state.extFilter = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-foldersel', v => { state.folderFilter = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-timesel', v => { state.timeFilter = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-sizesel', v => { state.sizeFilter = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-sortsel', v => { state.sortMode = v; }));
+      const fFoot = document.createElement('div');
+      fFoot.className = 'ptmod-ci-filters-foot';
+      const pvBtn = document.createElement('button');
+      pvBtn.type = 'button';
+      pvBtn.className = 'ptmod-ci-pvtoggle';
+      pvBtn.addEventListener('click', () => { state.previewOnly = !state.previewOnly; updateFilterChrome(); renderBodyOnly(); });
+      const fStat = document.createElement('span');
+      fStat.className = 'ptmod-ci-fstat';
+      fFoot.appendChild(pvBtn);
+      fFoot.appendChild(fStat);
+      filtersBox.appendChild(fGrid);
+      filtersBox.appendChild(fFoot);
+      drawer.appendChild(filtersBox);
+
+      const chipsEl = document.createElement('div');
+      chipsEl.className = 'ptmod-ci-chips';
+      drawer.appendChild(chipsEl);
 
       const body = document.createElement('div');
       body.className = 'ptmod-ci-body';
@@ -1107,59 +1638,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       document.body.appendChild(drawer);
     }
 
-    drawer.setAttribute('data-ptmod-theme', detectThemeMode());
-    const titleTxt = drawer.querySelector('.ptmod-ci-title-txt');
-    if (titleTxt) titleTxt.textContent = tr('drawerTitle');
-    const sub = drawer.querySelector('.ptmod-ci-sub');
-    if (sub) sub.textContent = '(' + state.items.length + ')';
-    const langBtn = drawer.querySelector('.ptmod-ci-langbtn');
-    if (langBtn) langBtn.textContent = tr('langSwitch');
-    const sortBtn = drawer.querySelector('.ptmod-ci-sortbtn');
-    if (sortBtn) sortBtn.textContent = state.sortDesc ? tr('newest') : tr('oldest');
-    const refBtn = drawer.querySelector('.ptmod-ci-refbtn');
-    if (refBtn) refBtn.textContent = tr('refresh');
-    const closeBtn = drawer.querySelector('.ptmod-ci-closebtn');
-    if (closeBtn) closeBtn.textContent = tr('close');
-    const inp = drawer.querySelector('.ptmod-ci-search');
-    if (inp) inp.placeholder = tr('searchPh');
-    const srcSel = drawer.querySelector('.ptmod-ci-srcsel');
-    if (srcSel) populateSourceSelect(srcSel);
-
-    const tabs = drawer.querySelector('.ptmod-ci-tabs');
-    if (tabs) {
-      tabs.replaceChildren();
-      const base = sourceMatchedItems();
-      const counts = {
-        all: base.length,
-        image: base.filter(x => x.kind === 'image').length,
-        media: base.filter(x => x.kind === 'media').length,
-        package: base.filter(x => x.kind === 'package').length,
-        code: base.filter(x => x.kind === 'code').length,
-        doc: base.filter(x => x.kind === 'doc').length,
-        other: base.filter(x => x.kind === 'other').length
-      };
-      if (state.filter === 'media' && counts.media === 0) state.filter = 'all';
-      if (state.filter === 'other' && counts.other === 0) state.filter = 'all';
-      const tabDefs = [
-        ['all', tr('tabAll') + ' (' + counts.all + ')'],
-        ['image', tr('tabImage') + ' (' + counts.image + ')'],
-        ['package', tr('tabPackage') + ' (' + counts.package + ')'],
-        ['code', tr('tabCode') + ' (' + counts.code + ')'],
-        ['doc', tr('tabDoc') + ' (' + counts.doc + ')']
-      ];
-      if (counts.media > 0) tabDefs.splice(2, 0, ['media', tr('tabMedia') + ' (' + counts.media + ')']);
-      if (counts.other > 0) tabDefs.push(['other', tr('tabOther') + ' (' + counts.other + ')']);
-      for (const [key, label] of tabDefs) {
-        const tb = document.createElement('button');
-        tb.type = 'button';
-        tb.className = 'ptmod-ci-tab';
-        tb.setAttribute('data-active', state.filter === key ? '1' : '0');
-        tb.textContent = label;
-        tb.addEventListener('click', () => { state.filter = key; renderDrawer(); });
-        tabs.appendChild(tb);
-      }
-    }
-
+    updateFilterChrome();
     renderBodyOnly();
     updateButtonState();
   }
@@ -1250,6 +1729,12 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
     updateButtonState();
   }
 
+  function isEditableTarget(el) {
+    if (!el) return false;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName || '')) return true;
+    return Boolean(el.isContentEditable || el.closest?.('[contenteditable="true"]'));
+  }
+
   const onKeyDown = e => {
     if (e.key === 'Escape') {
       if (state.mediaItem) { closeMedia(); return; }
@@ -1263,7 +1748,15 @@ export function buildInjectScript({ apiBase, token, version = '1.2.1' }) {
       if (state.drawerOpen) void fetchImages(true);
       else renderDrawer();
     }
-    if (state.lightboxIdx >= 0 && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName || '')) {
+    if (state.drawerOpen && !state.mediaItem && !state.previewItem && state.lightboxIdx < 0 && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditableTarget(e.target)) {
+      const inp = document.getElementById(DRAWER_ID)?.querySelector('.ptmod-ci-search');
+      if (inp) {
+        e.preventDefault();
+        inp.focus();
+        return;
+      }
+    }
+    if (state.lightboxIdx >= 0 && !isEditableTarget(e.target)) {
       const imgList = filteredItems().filter(x => x.kind === 'image');
       if (e.key === 'ArrowLeft' && imgList.length) {
         state.lightboxIdx = (state.lightboxIdx - 1 + imgList.length) % imgList.length;
