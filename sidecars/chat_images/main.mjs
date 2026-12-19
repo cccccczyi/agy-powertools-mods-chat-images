@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCdpInjector, readDebugPort } from './lib/cdp.mjs';
 import {
@@ -20,23 +20,31 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(getAppDataDir(), 'plugin_data', 'agy-powertools-mods-chat-images');
 const PID_FILE = join(DATA_DIR, 'sidecar.pid');
 const IS_MANAGED_SIDECAR = Boolean(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT);
-const VERSION = JSON.parse(readFileSync(new URL('../../plugin.json', import.meta.url), 'utf8')).version || '1.2.2';
+const VERSION = JSON.parse(readFileSync(new URL('../../plugin.json', import.meta.url), 'utf8')).version || '1.2.3';
 const API_TOKEN = randomBytes(24).toString('hex');
+const IS_DIRECT_RUN = (() => {
+  if (!process.argv[1]) return false;
+  const a = resolve(process.argv[1]);
+  const b = fileURLToPath(import.meta.url);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+})();
 
-try {
-  mkdirSync(DATA_DIR, { recursive: true });
-  if (existsSync(PID_FILE)) {
-    const oldPid = Number(readFileSync(PID_FILE, 'utf8').trim());
-    if (Number.isInteger(oldPid) && oldPid > 0 && oldPid !== process.pid) {
-      try { process.kill(oldPid, 'SIGTERM'); } catch {}
+if (IS_DIRECT_RUN) {
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    if (existsSync(PID_FILE)) {
+      const oldPid = Number(readFileSync(PID_FILE, 'utf8').trim());
+      if (Number.isInteger(oldPid) && oldPid > 0 && oldPid !== process.pid) {
+        try { process.kill(oldPid, 'SIGTERM'); } catch {}
+      }
     }
-  }
-  writeFileSync(PID_FILE, String(process.pid), 'utf8');
-} catch {}
+    writeFileSync(PID_FILE, String(process.pid), 'utf8');
+  } catch {}
+}
 
-function isValidToken(provided) {
+function isValidToken(provided, expected = API_TOKEN) {
   const a = Buffer.from(String(provided || ''), 'utf8');
-  const b = Buffer.from(API_TOKEN, 'utf8');
+  const b = Buffer.from(String(expected || ''), 'utf8');
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
@@ -78,7 +86,8 @@ function readJsonBody(req, maxBytes = 8192) {
   });
 }
 
-function startLocalApiServer(getCdp) {
+export function startLocalApiServer(getCdp, opts = {}) {
+  const serverToken = opts.token || API_TOKEN;
   return new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {
       const origin = String(req.headers.origin || '');
@@ -105,7 +114,7 @@ function startLocalApiServer(getCdp) {
         return;
       }
 
-      if (!isValidToken(url.searchParams.get('token'))) {
+      if (!isValidToken(url.searchParams.get('token'), serverToken)) {
         sendJson(res, 401, { ok: false, error: 'Unauthorized' }, origin);
         return;
       }
@@ -733,6 +742,7 @@ function closeModals() {
 }
 
 function openMediaModal(item) {
+  closeModals();
   const cid = convSel.value;
   let modal = document.getElementById('auxModal');
   if (!modal) {
@@ -770,6 +780,7 @@ function renderLightbox(imgList) {
     modal.className = 'modal';
     document.body.appendChild(modal);
   }
+  modal.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.removeAttribute('src'); el.load(); } catch {} });
   modal.replaceChildren();
   const stage = document.createElement('div');
   stage.className = 'lb-stage';
@@ -848,6 +859,7 @@ function renderPvBody(scrollEl, statEl, fullText, q) {
 }
 
 async function openPreview(item) {
+  closeModals();
   const cid = convSel.value;
   let modal = document.getElementById('auxModal');
   if (!modal) {
@@ -1134,61 +1146,63 @@ void loadConvs();
 </html>`;
 }
 
-let cdpInjector = null;
-const { server: apiServer, port: apiPort } = await startLocalApiServer(() => cdpInjector);
-const apiBase = `http://127.0.0.1:${apiPort}`;
+if (IS_DIRECT_RUN) {
+  let cdpInjector = null;
+  const { server: apiServer, port: apiPort } = await startLocalApiServer(() => cdpInjector);
+  const apiBase = `http://127.0.0.1:${apiPort}`;
 
-cdpInjector = createCdpInjector({ apiBase, token: API_TOKEN, version: VERSION });
-cdpInjector.start();
+  cdpInjector = createCdpInjector({ apiBase, token: API_TOKEN, version: VERSION });
+  cdpInjector.start();
 
-if (IS_MANAGED_SIDECAR) {
-  try {
-    const { SidecarApp } = await import('sidecar_sdk');
-    const app = new SidecarApp();
-    app.page('/', () => renderAuxPaneHtml(apiBase));
-    app.run();
-  } catch (err) {
-    console.error('[chat-images] sidecar web UI error:', err?.message || err);
+  if (IS_MANAGED_SIDECAR) {
+    try {
+      const { SidecarApp } = await import('sidecar_sdk');
+      const app = new SidecarApp();
+      app.page('/', () => renderAuxPaneHtml(apiBase));
+      app.run();
+    } catch (err) {
+      console.error('[chat-images] sidecar web UI error:', err?.message || err);
+    }
   }
+
+  const cleanupPid = () => {
+    try {
+      if (existsSync(PID_FILE) && Number(readFileSync(PID_FILE, 'utf8').trim()) === process.pid) {
+        unlinkSync(PID_FILE);
+      }
+    } catch {}
+  };
+
+  const shutdown = () => {
+    cdpInjector?.stop();
+    try { apiServer.close(); } catch {}
+    cleanupPid();
+    setTimeout(() => process.exit(0), 100);
+  };
+
+  if (IS_MANAGED_SIDECAR) {
+    let reloadTimer = null;
+    try {
+      const watcher = watch(HERE, { recursive: true }, (_ev, filename) => {
+        if (!filename || !/\.(?:mjs|js|json)$/i.test(String(filename))) return;
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(shutdown, 350);
+      });
+      watcher.unref?.();
+    } catch {}
+  } else {
+    let missedTicks = 0;
+    const orphanGuard = setInterval(() => {
+      if (cdpInjector?.isConnected() || readDebugPort() > 0) {
+        missedTicks = 0;
+      } else if (++missedTicks >= 3) {
+        shutdown();
+      }
+    }, 5000);
+    orphanGuard.unref?.();
+  }
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  setInterval(() => {}, 1 << 30);
 }
-
-const cleanupPid = () => {
-  try {
-    if (existsSync(PID_FILE) && Number(readFileSync(PID_FILE, 'utf8').trim()) === process.pid) {
-      unlinkSync(PID_FILE);
-    }
-  } catch {}
-};
-
-const shutdown = () => {
-  cdpInjector?.stop();
-  try { apiServer.close(); } catch {}
-  cleanupPid();
-  setTimeout(() => process.exit(0), 100);
-};
-
-if (IS_MANAGED_SIDECAR) {
-  let reloadTimer = null;
-  try {
-    const watcher = watch(HERE, { recursive: true }, (_ev, filename) => {
-      if (!filename || !/\.(?:mjs|js|json)$/i.test(String(filename))) return;
-      clearTimeout(reloadTimer);
-      reloadTimer = setTimeout(shutdown, 350);
-    });
-    watcher.unref?.();
-  } catch {}
-} else {
-  let missedTicks = 0;
-  const orphanGuard = setInterval(() => {
-    if (cdpInjector?.isConnected() || readDebugPort() > 0) {
-      missedTicks = 0;
-    } else if (++missedTicks >= 3) {
-      shutdown();
-    }
-  }, 5000);
-  orphanGuard.unref?.();
-}
-
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
-setInterval(() => {}, 1 << 30);
