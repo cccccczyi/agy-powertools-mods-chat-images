@@ -1,4 +1,4 @@
-export function buildInjectScript({ apiBase, token, version = '1.2.2' }) {
+export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
   const cfg = JSON.stringify({ apiBase, token, version });
   return `(() => {
   const CFG = ${cfg};
@@ -862,6 +862,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.2' }) {
 
   function openMediaModal(item) {
     if (!item || !item.url) return;
+    closeLightbox();
+    closePreview();
     state.mediaItem = item;
     let md = document.getElementById(MEDIA_ID);
     if (!md) {
@@ -975,6 +977,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.2' }) {
 
   async function openCodePreview(item) {
     if (!item.previewable || !state.cid) return;
+    closeLightbox();
+    closeMedia();
     state.previewItem = item;
     let pv = document.getElementById(PREVIEW_ID);
     if (!pv) {
@@ -1075,6 +1079,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.2' }) {
     const imgList = filteredItems().filter(x => x.kind === 'image');
     const idx = imgList.findIndex(x => x.id === item.id);
     if (!imgList.length || idx < 0) return;
+    closePreview();
+    closeMedia();
     state.lightboxIdx = idx;
     state.zoomed = false;
     renderLightbox(imgList);
