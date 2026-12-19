@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
 import { buildInjectScript } from '../sidecars/chat_images/lib/ui-inject.mjs';
+import { startLocalApiServer } from '../sidecars/chat_images/main.mjs';
 import {
   classifyResourceKind,
   extractConversationTitle,
@@ -13,7 +14,8 @@ import {
   listRecentImageConversations,
   readSafeTextPreview,
   resolveSafeImageFile,
-  scanConversationResources
+  scanConversationResources,
+  scanTextForLinks
 } from '../sidecars/chat_images/lib/scanner.mjs';
 
 test('classifyResourceKind categorizes image, media, package, code, doc, other', () => {
@@ -53,7 +55,7 @@ test('isChatTargetUrl matches http and https loopback chat pages only', () => {
 });
 
 test('buildInjectScript outputs syntactically valid JS without broken regex escapes', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
   assert.doesNotThrow(() => new Function(script));
   assert.ok(script.includes(String.raw`rgba?\((\d+),\s*(\d+),\s*(\d+)`));
 });
@@ -227,12 +229,12 @@ test('aux pane inline script is syntactically valid and free of innerHTML/eval',
   assert.doesNotThrow(() => new Function(unescaped));
   assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(unescaped), false);
 
-  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
   assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(injectScript), false);
 });
 
 test('inject script multi-dimensional filters handle search, facets, time, size, previewable, and sort', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.2' });
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
   const now = Date.now();
   const sampleItems = [
     { id: '1', name: 'authService.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/authService.ts', previewable: true, size: 4096, mtimeMs: now - 3600000, sortTimeMs: now - 3600000 },
@@ -386,4 +388,103 @@ test('aux pane inline filters handle search, facets, time, size, previewable, so
 
   const updBody = code.slice(e, e + 420);
   assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
+});
+
+test('modal openers enforce mutual exclusion in floating drawer and aux pane', () => {
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
+  const mediaStart = script.indexOf('function openMediaModal(item)');
+  const mediaHead = script.slice(mediaStart, mediaStart + 180);
+  assert.ok(mediaHead.includes('closeLightbox();') && mediaHead.includes('closePreview();'));
+  const pvStart = script.indexOf('async function openCodePreview(item)');
+  const pvHead = script.slice(pvStart, pvStart + 180);
+  assert.ok(pvHead.includes('closeLightbox();') && pvHead.includes('closeMedia();'));
+  const lbStart = script.indexOf('function openLightbox(item)');
+  const lbHead = script.slice(lbStart, lbStart + 260);
+  assert.ok(lbHead.includes('closePreview();') && lbHead.includes('closeMedia();'));
+
+  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('function openMediaModal(item) {\n  closeModals();') || mainSrc.includes('function openMediaModal(item) {\r\n  closeModals();'));
+  assert.ok(mainSrc.includes('async function openPreview(item) {\n  closeModals();') || mainSrc.includes('async function openPreview(item) {\r\n  closeModals();'));
+});
+
+test('scanTextForLinks rejects URL scheme tails and extracts valid Windows/POSIX paths', () => {
+  const found = [];
+  const sample = [
+    'visit https://example.com/demo.mp4 and http://127.0.0.1:8080/a.js',
+    'custom x://bucket/file.zip fooC:\\bad\\path.png',
+    'real C:\\proj\\app.apk and C:/proj/clip.mp4 and Paths:C:\\proj\\Dockerfile',
+    'posix /tmp/demo/subs.srt and /opt/app/Makefile'
+  ].join('\n');
+  scanTextForLinks(sample, raw => found.push(raw));
+  assert.equal(found.some(x => x.includes('example.com')), false);
+  assert.equal(found.some(x => x.startsWith('s://') || x.startsWith('p://') || x.startsWith('x://')), false);
+  assert.equal(found.some(x => x.includes('bad\\path.png')), false);
+  assert.ok(found.includes('C:\\proj\\app.apk'));
+  assert.ok(found.includes('C:/proj/clip.mp4'));
+  assert.ok(found.includes('C:\\proj\\Dockerfile'));
+  assert.ok(found.includes('/tmp/demo/subs.srt'));
+  assert.ok(found.includes('/opt/app/Makefile'));
+});
+
+test('/api/file serves HTTP Range 206/416, MIME types, sandbox headers, and enforces token/origin', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-http-'));
+  const prevAppData = process.env.ANTIGRAVITY_APP_DATA_DIR;
+  const cid = 'conv-range-12345678';
+  const brain = join(root, 'brain', cid);
+  mkdirSync(brain, { recursive: true });
+  const mp4Bytes = Buffer.from('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+  const mp3Bytes = Buffer.from('ID3-sample-audio-bytes');
+  writeFileSync(join(brain, 'demo.mp4'), mp4Bytes);
+  writeFileSync(join(brain, 'clip.mp3'), mp3Bytes);
+  writeFileSync(join(brain, 'empty.mp4'), Buffer.alloc(0));
+
+  process.env.ANTIGRAVITY_APP_DATA_DIR = root;
+  const token = 'test-token-range-check';
+  const { server, port } = await startLocalApiServer(() => null, { token });
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    // Auth & origin checks
+    assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=wrong`)).status, 401);
+    assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Origin: 'https://evil.example' } })).status, 403);
+
+    // Full 200 read with security headers
+    const r200 = await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`);
+    assert.equal(r200.status, 200);
+    assert.equal(r200.headers.get('content-type'), 'video/mp4');
+    assert.equal(r200.headers.get('accept-ranges'), 'bytes');
+    assert.equal(r200.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(r200.headers.get('content-security-policy') || '', /sandbox/);
+    assert.deepEqual(Buffer.from(await r200.arrayBuffer()), mp4Bytes);
+
+    // Slice 206
+    const rSlice = await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Range: 'bytes=0-9' } });
+    assert.equal(rSlice.status, 206);
+    assert.equal(rSlice.headers.get('content-range'), `bytes 0-9/${mp4Bytes.length}`);
+    assert.equal(rSlice.headers.get('content-length'), '10');
+    assert.equal(await rSlice.text(), '0123456789');
+
+    // Open-ended 206
+    const rOpen = await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Range: 'bytes=10-' } });
+    assert.equal(rOpen.status, 206);
+    assert.equal(rOpen.headers.get('content-range'), `bytes 10-${mp4Bytes.length - 1}/${mp4Bytes.length}`);
+    assert.equal(await rOpen.text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+
+    // Suffix 206 on mp3
+    const rSuf = await fetch(`${base}/api/file?cid=${cid}&rel=clip.mp3&token=${token}`, { headers: { Range: 'bytes=-5' } });
+    assert.equal(rSuf.status, 206);
+    assert.equal(rSuf.headers.get('content-type'), 'audio/mpeg');
+    assert.equal(await rSuf.text(), 'bytes');
+
+    // 416 out-of-bounds, malformed, and empty file
+    const rOob = await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Range: 'bytes=9999-' } });
+    assert.equal(rOob.status, 416);
+    assert.equal(rOob.headers.get('content-range'), `bytes */${mp4Bytes.length}`);
+    assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Range: 'bytes=abc-def' } })).status, 416);
+    assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=empty.mp4&token=${token}`, { headers: { Range: 'bytes=0-0' } })).status, 416);
+  } finally {
+    await new Promise(res => server.close(res));
+    if (prevAppData === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR;
+    else process.env.ANTIGRAVITY_APP_DATA_DIR = prevAppData;
+    rmSync(root, { recursive: true, force: true });
+  }
 });
