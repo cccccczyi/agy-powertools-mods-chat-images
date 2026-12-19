@@ -287,11 +287,27 @@ body{padding:12px;background:var(--bg);color:var(--fg);font:12.5px/1.5 system-ui
 .top-acts{display:flex;align-items:center;gap:5px;}
 h1{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .bar{display:flex;gap:6px;margin-bottom:8px;align-items:center;flex-wrap:wrap;}
+.search-bar{display:flex;gap:6px;margin-bottom:8px;align-items:center;}
 select,button,input{font:inherit;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--fg);padding:5px 8px;}
 button{cursor:pointer}
 select{flex:1;min-width:130px;max-width:100%;}
-.srcsel{flex:0 0 auto;min-width:88px;}
-.search{flex:1;min-width:120px;background:color-mix(in srgb,var(--fg) 4%,transparent);}
+.search{flex:1;min-width:0;background:color-mix(in srgb,var(--fg) 4%,transparent);}
+.ftoggle,.resetbtn{flex:0 0 auto;font-size:11.5px;padding:5px 8px;background:transparent;color:var(--muted);white-space:nowrap;}
+.ftoggle:hover,.resetbtn:hover{border-color:var(--primary);color:var(--fg);}
+.ftoggle[data-open="1"],.ftoggle[data-active="1"]{background:color-mix(in srgb,var(--primary) 16%,transparent);border-color:color-mix(in srgb,var(--primary) 55%,var(--border));color:var(--fg);}
+.filters{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);}
+.filters-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px;}
+.fsel,.srcsel{width:100%;min-width:0;height:28px;padding:0 6px;font-size:11.5px;flex:none;}
+.filters-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px;}
+.pvtoggle{border-radius:999px;padding:2px 9px;font-size:11px;background:transparent;color:var(--muted);white-space:nowrap;}
+.pvtoggle:hover{border-color:var(--primary);color:var(--fg);}
+.pvtoggle[data-active="1"]{background:var(--primary);border-color:var(--primary);color:#fff;}
+.fstat{font-size:11px;color:var(--muted);white-space:nowrap;}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
+.chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 7px;border-radius:999px;font-size:10.5px;border:1px solid color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chip:hover{border-color:var(--primary);}
+.empty-btn{margin-top:10px;padding:5px 12px;font-size:11.5px;background:var(--secondary);}
+.empty-btn:hover{border-color:var(--primary);}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
 .tab{border-radius:999px;padding:3px 10px;font-size:11.5px;background:transparent;color:var(--muted)}
 .tab[data-active="1"]{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -317,6 +333,8 @@ body[data-ptmod-theme="light"] .ext.package{background:rgba(217,119,6,.13);color
 body[data-ptmod-theme="light"] .ext.media{background:rgba(190,24,93,.12);color:#9d174d;border-color:rgba(190,24,93,.28);}
 body[data-ptmod-theme="light"] .ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}
 body[data-ptmod-theme="light"] .ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}
+body[data-ptmod-theme="light"] .fsel,body[data-ptmod-theme="light"] .srcsel{background:var(--bg,#fff);}
+body[data-ptmod-theme="light"] .ftoggle[data-open="1"],body[data-ptmod-theme="light"] .ftoggle[data-active="1"],body[data-ptmod-theme="light"] .chip{color:#1e293b;}
 .media-player{width:100%;max-width:86vw;max-height:74vh;border-radius:8px;outline:none;background:#000;}
 .folder{font-size:10.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .meta{padding:6px 8px;font-size:11px;display:flex;flex-direction:column;gap:2px}
@@ -355,22 +373,48 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:2px;padding:0 1
 <div class="bar">
   <select id="convSel"></select>
 </div>
-<div class="bar">
-  <input id="searchInp" class="search" type="search" placeholder="按文件名、扩展名或目录过滤…">
-  <select id="srcSel" class="srcsel"></select>
+<div class="search-bar">
+  <input id="searchInp" class="search" type="search" placeholder="搜索名称/路径/扩展名，支持空格与 -排除…">
+  <button id="filterToggle" class="ftoggle" type="button">筛选</button>
+  <button id="resetBtn" class="resetbtn" type="button" style="display:none">重置</button>
 </div>
+<div id="filtersBox" class="filters">
+  <div class="filters-grid">
+    <select id="srcSel" class="srcsel"></select>
+    <select id="extSel" class="fsel"></select>
+    <select id="folderSel" class="fsel"></select>
+    <select id="timeSel" class="fsel"></select>
+    <select id="sizeSel" class="fsel"></select>
+    <select id="sortSel" class="fsel"></select>
+  </div>
+  <div class="filters-foot">
+    <button id="pvToggle" class="pvtoggle" type="button">仅可预览</button>
+    <span id="fStat" class="fstat"></span>
+  </div>
+</div>
+<div id="chips" class="chips" style="display:none"></div>
 <div id="tabs" class="tabs"></div>
 <div id="notice" class="notice"></div>
 <div id="grid" class="grid"></div>
 <script>
 const CFG = ${cfg};
 const LANG_KEY = 'ptmod-ci-lang';
+const FILTERS_OPEN_KEY = 'ptmod-ci-filters-open';
 const I18N = {
   zh: {
-    title: '会话文件墙', newest: '最新在前', oldest: '最早在前', refresh: '刷新', langSwitch: 'EN',
-    searchPh: '按文件名、扩展名或目录过滤…', srcAll: '全部来源', srcUpload: '上传', srcArtifact: '产物', srcScratch: '临时', srcRef: '引用',
+    title: '会话文件墙',
+    sortTimeDesc: '最新在前', sortTimeAsc: '最早在前', sortNameAsc: '名称 A-Z', sortNameDesc: '名称 Z-A', sortSizeDesc: '体积大-小', sortSizeAsc: '体积小-大', sortTip: '点击切换当前排序方向',
+    refresh: '刷新', langSwitch: 'EN',
+    searchPh: '搜索名称/路径/扩展名，支持空格与 -排除…',
+    filterBtn: '筛选', filterCollapse: '收起', filterTip: '展开或收起多维筛选条件', resetFilters: '重置', resetAllBtn: '重置筛选',
+    srcAll: '全部来源', srcUpload: '上传', srcArtifact: '产物', srcScratch: '临时', srcRef: '引用',
+    extAll: '全部格式', folderAll: '全部目录', convRoot: '会话根目录',
+    timeAll: '全部时间', timeToday: '今天', time24h: '近 24 小时', time7d: '近 7 天', time30d: '近 30 天',
+    sizeAll: '全部大小', sizeLt10k: '< 10 KB', size10k1m: '10 KB - 1 MB', size1m10m: '1 - 10 MB', sizeGt10m: '>= 10 MB',
+    previewOnly: '仅可预览', statFiltered: '匹配 {shown} / {total}', statTotal: '共 {total} 项',
+    chipKind: '类型', chipSrc: '来源', chipExt: '格式', chipFolder: '目录', chipTime: '时间', chipSize: '大小', chipSearch: '搜索', chipRemoveTip: '移除此筛选',
     tabAll: '全部', tabImage: '图片', tabMedia: '媒体', tabPackage: '安装包', tabCode: '代码', tabDoc: '文档', tabOther: '其他',
-    empty: '暂无匹配的文件资源。', jump: '定位', view: '查看', play: '播放', path: '路径', folder: '位置',
+    empty: '暂无匹配的文件资源。', emptyFiltered: '当前筛选条件下无匹配文件。', jump: '定位', view: '查看', play: '播放', path: '路径', folder: '位置',
     jumpMissing: '当前页面未渲染该历史项，可直接查看或点「位置」。', jumpFail: '跳转失败，请确认会话窗口已打开。',
     copiedPath: '已复制文件路径', copiedText: '已复制源码内容', copyFail: '复制失败',
     lbPrev: '上一张', lbNext: '下一张', lbJump: '定位', lbFolder: '位置', lbClose: '关闭',
@@ -380,10 +424,19 @@ const I18N = {
     pvCopyBody: '复制内容', pvCopyPath: '复制路径', unitItems: '项'
   },
   en: {
-    title: 'Chat File Wall', newest: 'Newest', oldest: 'Oldest', refresh: 'Refresh', langSwitch: '中',
-    searchPh: 'Filter by name, ext, or folder…', srcAll: 'All sources', srcUpload: 'Upload', srcArtifact: 'Artifact', srcScratch: 'Scratch', srcRef: 'Ref',
+    title: 'Chat File Wall',
+    sortTimeDesc: 'Newest', sortTimeAsc: 'Oldest', sortNameAsc: 'Name A-Z', sortNameDesc: 'Name Z-A', sortSizeDesc: 'Largest', sortSizeAsc: 'Smallest', sortTip: 'Click to flip sort direction',
+    refresh: 'Refresh', langSwitch: '中',
+    searchPh: 'Search name/path/ext (space=AND, -exclude)…',
+    filterBtn: 'Filters', filterCollapse: 'Hide', filterTip: 'Toggle multi-criteria filters', resetFilters: 'Reset', resetAllBtn: 'Reset filters',
+    srcAll: 'All sources', srcUpload: 'Upload', srcArtifact: 'Artifact', srcScratch: 'Scratch', srcRef: 'Ref',
+    extAll: 'All types', folderAll: 'All folders', convRoot: 'Conv root',
+    timeAll: 'Any time', timeToday: 'Today', time24h: 'Last 24h', time7d: 'Last 7d', time30d: 'Last 30d',
+    sizeAll: 'Any size', sizeLt10k: '< 10 KB', size10k1m: '10 KB - 1 MB', size1m10m: '1 - 10 MB', sizeGt10m: '>= 10 MB',
+    previewOnly: 'Previewable', statFiltered: '{shown} / {total}', statTotal: '{total} items',
+    chipKind: 'Kind', chipSrc: 'Source', chipExt: 'Ext', chipFolder: 'Folder', chipTime: 'Time', chipSize: 'Size', chipSearch: 'Query', chipRemoveTip: 'Remove filter',
     tabAll: 'All', tabImage: 'Images', tabMedia: 'Media', tabPackage: 'Packages', tabCode: 'Code', tabDoc: 'Docs', tabOther: 'Other',
-    empty: 'No matching resources.', jump: 'Jump', view: 'View', play: 'Play', path: 'Path', folder: 'Folder',
+    empty: 'No matching resources.', emptyFiltered: 'No files match the active filters.', jump: 'Jump', view: 'View', play: 'Play', path: 'Path', folder: 'Folder',
     jumpMissing: 'Item is not currently mounted in DOM. Click View or Folder.', jumpFail: 'Jump failed; ensure conversation window is open.',
     copiedPath: 'File path copied', copiedText: 'Source copied', copyFail: 'Copy failed',
     lbPrev: 'Prev', lbNext: 'Next', lbJump: 'Jump', lbFolder: 'Folder', lbClose: 'Close',
@@ -398,10 +451,19 @@ let curLang = (() => {
   try { const v = localStorage.getItem(LANG_KEY); if (v === 'zh' || v === 'en') return v; } catch {}
   return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 })();
+let filtersOpen = (() => {
+  try { const v = localStorage.getItem(FILTERS_OPEN_KEY); if (v === '0') return false; if (v === '1') return true; } catch {}
+  return true;
+})();
 let curFilter = 'all';
 let curSource = 'all';
+let curExt = 'all';
+let curFolder = 'all';
+let curTime = 'all';
+let curSize = 'all';
+let previewOnly = false;
 let curSearch = '';
-let sortDesc = true;
+let sortMode = 'time_desc';
 let curItems = [];
 let curConvs = [];
 let lbIdx = -1;
@@ -431,7 +493,18 @@ const sortBtn = document.getElementById('sortBtn');
 const refreshBtn = document.getElementById('refreshBtn');
 const convSel = document.getElementById('convSel');
 const searchInp = document.getElementById('searchInp');
+const filterToggle = document.getElementById('filterToggle');
+const resetBtn = document.getElementById('resetBtn');
+const filtersBox = document.getElementById('filtersBox');
 const srcSel = document.getElementById('srcSel');
+const extSel = document.getElementById('extSel');
+const folderSel = document.getElementById('folderSel');
+const timeSel = document.getElementById('timeSel');
+const sizeSel = document.getElementById('sizeSel');
+const sortSel = document.getElementById('sortSel');
+const pvToggle = document.getElementById('pvToggle');
+const fStat = document.getElementById('fStat');
+const chipsEl = document.getElementById('chips');
 const tabsEl = document.getElementById('tabs');
 const noticeEl = document.getElementById('notice');
 const grid = document.getElementById('grid');
@@ -446,22 +519,96 @@ function fmtSize(b){if(!b)return '';if(b<1024)return b+' B';if(b<1048576)return 
 function fmtTime(ms){if(!ms)return '';const d=new Date(ms);const p=v=>String(v).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());}
 async function copyText(txt, okMsg){try{await navigator.clipboard.writeText(String(txt||''));showNotice(okMsg);}catch{showNotice(tr('copyFail'));}}
 function srcLabel(src){if(src==='upload')return tr('srcUpload');if(src==='artifact')return tr('srcArtifact');if(src==='scratch')return tr('srcScratch');if(src==='ref')return tr('srcRef');return src||'';}
+function folderLabel(raw){if(!raw)return '';if(raw==='会话根目录'&&curLang==='en')return tr('convRoot');return raw;}
+function kindLabel(k){if(k==='image')return tr('tabImage');if(k==='media')return tr('tabMedia');if(k==='package')return tr('tabPackage');if(k==='code')return tr('tabCode');if(k==='doc')return tr('tabDoc');if(k==='other')return tr('tabOther');return tr('tabAll');}
+function sortLabel(m){if(m==='time_asc')return tr('sortTimeAsc');if(m==='name_asc')return tr('sortNameAsc');if(m==='name_desc')return tr('sortNameDesc');if(m==='size_desc')return tr('sortSizeDesc');if(m==='size_asc')return tr('sortSizeAsc');return tr('sortTimeDesc');}
+function timeLabel(v){if(v==='today')return tr('timeToday');if(v==='24h')return tr('time24h');if(v==='7d')return tr('time7d');if(v==='30d')return tr('time30d');return tr('timeAll');}
+function sizeLabel(v){if(v==='lt10k')return tr('sizeLt10k');if(v==='10k_1m')return tr('size10k1m');if(v==='1m_10m')return tr('size1m10m');if(v==='gt10m')return tr('sizeGt10m');return tr('sizeAll');}
+
+function populateStatic(sel, opts, curVal) {
+  sel.replaceChildren();
+  for (const [val, text] of opts) {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = text;
+    sel.appendChild(o);
+  }
+  sel.value = curVal;
+}
+
+function populateFacet(sel, allText, baseItems, valFn, labelFn, curVal) {
+  const counts = new Map();
+  for (const it of baseItems) {
+    const v = String(valFn(it) || '');
+    if (!v) continue;
+    counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  const entries = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+  sel.replaceChildren();
+  const a0 = document.createElement('option');
+  a0.value = 'all';
+  a0.textContent = allText;
+  sel.appendChild(a0);
+  if (curVal !== 'all' && !counts.has(curVal)) {
+    const ko = document.createElement('option');
+    ko.value = curVal;
+    ko.textContent = labelFn(curVal) + ' (0)';
+    sel.appendChild(ko);
+  }
+  for (const [val, cnt] of entries) {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = labelFn(val) + ' (' + cnt + ')';
+    sel.appendChild(o);
+  }
+  sel.value = curVal;
+}
+
+function activeFilterCount(includeSearch = true, includeKind = true) {
+  let n = 0;
+  if (includeKind && curFilter !== 'all') n += 1;
+  if (curSource !== 'all') n += 1;
+  if (curExt !== 'all') n += 1;
+  if (curFolder !== 'all') n += 1;
+  if (curTime !== 'all') n += 1;
+  if (curSize !== 'all') n += 1;
+  if (previewOnly) n += 1;
+  if (includeSearch && curSearch.trim()) n += 1;
+  return n;
+}
+
+function resetAllFilters() {
+  curSearch = '';
+  searchInp.value = '';
+  curFilter = 'all';
+  curSource = 'all';
+  curExt = 'all';
+  curFolder = 'all';
+  curTime = 'all';
+  curSize = 'all';
+  previewOnly = false;
+  renderItems();
+}
+
+function flipSortDirection() {
+  const map = { time_desc: 'time_asc', time_asc: 'time_desc', name_asc: 'name_desc', name_desc: 'name_asc', size_desc: 'size_asc', size_asc: 'size_desc' };
+  sortMode = map[sortMode] || 'time_desc';
+  applyChromeLabels();
+  renderItems();
+}
 
 function applyChromeLabels() {
   titleTxt.textContent = tr('title');
   langBtn.textContent = tr('langSwitch');
-  sortBtn.textContent = sortDesc ? tr('newest') : tr('oldest');
+  sortBtn.textContent = sortLabel(sortMode);
+  sortBtn.title = tr('sortTip');
   refreshBtn.textContent = tr('refresh');
   searchInp.placeholder = tr('searchPh');
-  const prevSrc = curSource;
-  srcSel.replaceChildren();
-  for (const [val, k] of [['all','srcAll'],['upload','srcUpload'],['artifact','srcArtifact'],['scratch','srcScratch'],['ref','srcRef']]) {
-    const o = document.createElement('option');
-    o.value = val;
-    o.textContent = tr(k);
-    srcSel.appendChild(o);
-  }
-  srcSel.value = prevSrc;
+  filterToggle.title = tr('filterTip');
+  resetBtn.textContent = tr('resetFilters');
+  populateStatic(timeSel, [['all', tr('timeAll')], ['today', tr('timeToday')], ['24h', tr('time24h')], ['7d', tr('time7d')], ['30d', tr('time30d')]], curTime);
+  populateStatic(sizeSel, [['all', tr('sizeAll')], ['lt10k', tr('sizeLt10k')], ['10k_1m', tr('size10k1m')], ['1m_10m', tr('size1m10m')], ['gt10m', tr('sizeGt10m')]], curSize);
+  populateStatic(sortSel, [['time_desc', tr('sortTimeDesc')], ['time_asc', tr('sortTimeAsc')], ['name_asc', tr('sortNameAsc')], ['name_desc', tr('sortNameDesc')], ['size_desc', tr('sortSizeDesc')], ['size_asc', tr('sortSizeAsc')]], sortMode);
 }
 
 function renderConvOptions(preserveCid) {
@@ -497,16 +644,82 @@ async function loadItems() {
   renderItems();
 }
 
+function parseSearchQuery(raw) {
+  const tokens = String(raw || '').trim().toLowerCase().split(/\\s+/).filter(Boolean);
+  const inc = [];
+  const exc = [];
+  for (const t of tokens) {
+    if (t.length > 1 && t.startsWith('-')) {
+      const val = t.slice(1);
+      exc.push(val.startsWith('*.') && val.length > 2 ? val.slice(1) : val);
+    } else {
+      inc.push(t.startsWith('*.') && t.length > 2 ? t.slice(1) : t);
+    }
+  }
+  return { inc, exc };
+}
+
+function itemMatchesSearch(item, parsed) {
+  if (!parsed.inc.length && !parsed.exc.length) return true;
+  const hay = [item.name || '', item.ext || '', item.folderHint || '', folderLabel(item.folderHint || ''), item.relPath || '', item.displayPath || ''].join('\\n').toLowerCase();
+  for (const t of parsed.inc) if (!hay.includes(t)) return false;
+  for (const t of parsed.exc) if (hay.includes(t)) return false;
+  return true;
+}
+
+function itemMatchesTime(item, tf, nowMs, todayStartMs) {
+  if (!tf || tf === 'all') return true;
+  const ts = Number(item.sortTimeMs || item.mtimeMs || 0);
+  if (!ts) return false;
+  if (tf === 'today') return ts >= todayStartMs;
+  if (tf === '24h') return ts >= nowMs - 86400000;
+  if (tf === '7d') return ts >= nowMs - 7 * 86400000;
+  if (tf === '30d') return ts >= nowMs - 30 * 86400000;
+  return true;
+}
+
+function itemMatchesSize(item, sf) {
+  if (!sf || sf === 'all') return true;
+  const sz = Number(item.size || 0);
+  if (sf === 'lt10k') return sz < 10240;
+  if (sf === '10k_1m') return sz >= 10240 && sz < 1048576;
+  if (sf === '1m_10m') return sz >= 1048576 && sz < 10485760;
+  if (sf === 'gt10m') return sz >= 10485760;
+  return true;
+}
+
+function filterItems(skipKey = '') {
+  const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(curSearch);
+  const nowMs = Date.now();
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  const todayStartMs = d.getTime();
+  return curItems.filter(item => {
+    if (skipKey !== 'source' && curSource !== 'all' && item.source !== curSource) return false;
+    if (skipKey !== 'kind' && curFilter !== 'all' && item.kind !== curFilter) return false;
+    if (skipKey !== 'ext' && curExt !== 'all' && String(item.ext || '') !== curExt) return false;
+    if (skipKey !== 'folder' && curFolder !== 'all' && String(item.folderHint || '') !== curFolder) return false;
+    if (skipKey !== 'time' && !itemMatchesTime(item, curTime, nowMs, todayStartMs)) return false;
+    if (skipKey !== 'size' && !itemMatchesSize(item, curSize)) return false;
+    if (skipKey !== 'preview' && previewOnly && !item.previewable) return false;
+    if (!itemMatchesSearch(item, parsed)) return false;
+    return true;
+  });
+}
+
 function getFiltered() {
-  const q = curSearch.trim().toLowerCase();
-  let base = curSource === 'all' ? curItems : curItems.filter(x => x.source === curSource);
-  if (curFilter !== 'all') base = base.filter(x => x.kind === curFilter);
-  if (q) base = base.filter(x =>
-    String(x.name || '').toLowerCase().includes(q) ||
-    String(x.folderHint || '').toLowerCase().includes(q) ||
-    String(x.ext || '').toLowerCase().includes(q)
-  );
-  return sortDesc ? [...base].reverse() : base;
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+  const byTime = (a, b) => (Number(a.sortTimeMs || a.mtimeMs || 0) - Number(b.sortTimeMs || b.mtimeMs || 0)) || ((a.refSeq || 0) - (b.refSeq || 0));
+  const out = [...filterItems('')];
+  out.sort((a, b) => {
+    if (sortMode === 'time_asc') return byTime(a, b) || byName(a, b);
+    if (sortMode === 'name_asc') return byName(a, b) || byTime(b, a);
+    if (sortMode === 'name_desc') return byName(b, a) || byTime(b, a);
+    if (sortMode === 'size_desc') return (Number(b.size || 0) - Number(a.size || 0)) || byName(a, b);
+    if (sortMode === 'size_asc') return (Number(a.size || 0) - Number(b.size || 0)) || byName(a, b);
+    return byTime(b, a) || byName(a, b);
+  });
+  return out;
 }
 
 function closeModals() {
@@ -701,11 +914,76 @@ async function doJump(cid, item) {
   }
 }
 
+function updateFilterChrome() {
+  const hasMediaAny = curItems.some(x => x.kind === 'media');
+  const hasOtherAny = curItems.some(x => x.kind === 'other');
+  if (curFilter === 'media' && !hasMediaAny) curFilter = 'all';
+  if (curFilter === 'other' && !hasOtherAny) curFilter = 'all';
+
+  const shownCount = getFiltered().length;
+  const totalCount = curItems.length;
+  const totalActive = activeFilterCount(true, true);
+  const panelActive = activeFilterCount(false, false);
+
+  sortBtn.textContent = sortLabel(sortMode);
+  filterToggle.textContent = (filtersOpen ? tr('filterCollapse') : tr('filterBtn')) + (panelActive > 0 ? ' (' + panelActive + ')' : '');
+  filterToggle.setAttribute('data-open', filtersOpen ? '1' : '0');
+  filterToggle.setAttribute('data-active', panelActive > 0 ? '1' : '0');
+  filterToggle.setAttribute('aria-expanded', filtersOpen ? 'true' : 'false');
+  resetBtn.style.display = totalActive > 0 ? '' : 'none';
+  filtersBox.style.display = filtersOpen ? 'flex' : 'none';
+
+  const srcBase = filterItems('source');
+  const sCounts = new Map();
+  for (const it of srcBase) { const s = String(it.source || ''); if (s) sCounts.set(s, (sCounts.get(s) || 0) + 1); }
+  populateStatic(srcSel, [
+    ['all', tr('srcAll')],
+    ['upload', tr('srcUpload') + ' (' + (sCounts.get('upload') || 0) + ')'],
+    ['artifact', tr('srcArtifact') + ' (' + (sCounts.get('artifact') || 0) + ')'],
+    ['scratch', tr('srcScratch') + ' (' + (sCounts.get('scratch') || 0) + ')'],
+    ['ref', tr('srcRef') + ' (' + (sCounts.get('ref') || 0) + ')']
+  ], curSource);
+  populateFacet(extSel, tr('extAll'), filterItems('ext'), x => x.ext, v => v, curExt);
+  populateFacet(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, folderLabel, curFolder);
+  timeSel.value = curTime;
+  sizeSel.value = curSize;
+  sortSel.value = sortMode;
+
+  const pvCount = filterItems('preview').filter(x => x.previewable).length;
+  pvToggle.textContent = tr('previewOnly') + ' (' + pvCount + ')';
+  pvToggle.setAttribute('data-active', previewOnly ? '1' : '0');
+  fStat.textContent = totalActive > 0
+    ? tr('statFiltered', { shown: shownCount, total: totalCount })
+    : tr('statTotal', { total: totalCount });
+
+  chipsEl.replaceChildren();
+  const chips = [];
+  if (curFilter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(curFilter), () => { curFilter = 'all'; }]);
+  if (curSource !== 'all') chips.push([tr('chipSrc') + ': ' + srcLabel(curSource), () => { curSource = 'all'; }]);
+  if (curExt !== 'all') chips.push([tr('chipExt') + ': ' + curExt, () => { curExt = 'all'; }]);
+  if (curFolder !== 'all') chips.push([tr('chipFolder') + ': ' + folderLabel(curFolder), () => { curFolder = 'all'; }]);
+  if (curTime !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(curTime), () => { curTime = 'all'; }]);
+  if (curSize !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(curSize), () => { curSize = 'all'; }]);
+  if (previewOnly) chips.push([tr('previewOnly'), () => { previewOnly = false; }]);
+  if (curSearch.trim()) chips.push([tr('chipSearch') + ': ' + curSearch.trim(), () => { curSearch = ''; searchInp.value = ''; }]);
+  chipsEl.style.display = chips.length ? 'flex' : 'none';
+  for (const [label, clearFn] of chips) {
+    const ch = document.createElement('button');
+    ch.type = 'button';
+    ch.className = 'chip';
+    ch.title = tr('chipRemoveTip');
+    ch.textContent = label + ' ×';
+    ch.addEventListener('click', () => { clearFn(); renderItems(); });
+    chipsEl.appendChild(ch);
+  }
+}
+
 function renderItems() {
   updateThemeAttr();
   const cid = convSel.value;
+  updateFilterChrome();
   tabsEl.replaceChildren();
-  const srcBase = curSource === 'all' ? curItems : curItems.filter(x => x.source === curSource);
+  const srcBase = filterItems('kind');
   const counts = {
     all: srcBase.length,
     image: srcBase.filter(x => x.kind === 'image').length,
@@ -715,11 +993,11 @@ function renderItems() {
     doc: srcBase.filter(x => x.kind === 'doc').length,
     other: srcBase.filter(x => x.kind === 'other').length
   };
-  if (curFilter === 'media' && counts.media === 0) curFilter = 'all';
-  if (curFilter === 'other' && counts.other === 0) curFilter = 'all';
+  const hasMediaAny = curItems.some(x => x.kind === 'media');
+  const hasOtherAny = curItems.some(x => x.kind === 'other');
   const defs = [['all','tabAll'],['image','tabImage'],['package','tabPackage'],['code','tabCode'],['doc','tabDoc']];
-  if (counts.media > 0) defs.splice(2, 0, ['media','tabMedia']);
-  if (counts.other > 0) defs.push(['other','tabOther']);
+  if (hasMediaAny || counts.media > 0) defs.splice(2, 0, ['media','tabMedia']);
+  if (hasOtherAny || counts.other > 0) defs.push(['other','tabOther']);
   for (const [k, tk] of defs) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -735,7 +1013,18 @@ function renderItems() {
   if (!shown.length) {
     const e = document.createElement('div');
     e.className = 'empty';
-    e.textContent = tr('empty');
+    const hasF = activeFilterCount(true, true) > 0 && curItems.length > 0;
+    e.textContent = hasF ? tr('emptyFiltered') : tr('empty');
+    if (hasF) {
+      const br = document.createElement('br');
+      const rb = document.createElement('button');
+      rb.type = 'button';
+      rb.className = 'empty-btn';
+      rb.textContent = tr('resetAllBtn');
+      rb.addEventListener('click', resetAllFilters);
+      e.appendChild(br);
+      e.appendChild(rb);
+    }
     grid.appendChild(e);
     return;
   }
@@ -763,7 +1052,7 @@ function renderItems() {
       const ext = document.createElement('span');
       ext.className = 'ext ' + (item.kind || '');
       ext.textContent = item.ext || 'FILE';
-      const fld = document.createElement('div'); fld.className = 'folder'; fld.textContent = item.folderHint || '';
+      const fld = document.createElement('div'); fld.className = 'folder'; fld.textContent = folderLabel(item.folderHint || '');
       box.appendChild(tag); box.appendChild(ext); box.appendChild(fld);
       box.addEventListener('click', () => {
         if (item.kind === 'media') openMediaModal(item);
@@ -792,9 +1081,20 @@ function renderItems() {
   }
 }
 
+function isEditableTarget(el) {
+  if (!el) return false;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName || '')) return true;
+  return Boolean(el.isContentEditable || el.closest?.('[contenteditable="true"]'));
+}
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModals(); return; }
-  if (lbIdx >= 0 && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName || '')) {
+  if (!document.getElementById('auxModal') && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditableTarget(e.target)) {
+    e.preventDefault();
+    searchInp.focus();
+    return;
+  }
+  if (lbIdx >= 0 && !isEditableTarget(e.target)) {
     const imgList = getFiltered().filter(x => x.kind === 'image');
     if (e.key === 'ArrowLeft' && imgList.length) { lbIdx = (lbIdx - 1 + imgList.length) % imgList.length; renderLightbox(imgList); }
     if (e.key === 'ArrowRight' && imgList.length) { lbIdx = (lbIdx + 1) % imgList.length; renderLightbox(imgList); }
@@ -808,8 +1108,20 @@ langBtn.addEventListener('click', () => {
   renderConvOptions();
   renderItems();
 });
-sortBtn.addEventListener('click', () => { sortDesc = !sortDesc; applyChromeLabels(); renderItems(); });
+sortBtn.addEventListener('click', flipSortDirection);
+filterToggle.addEventListener('click', () => {
+  filtersOpen = !filtersOpen;
+  try { localStorage.setItem(FILTERS_OPEN_KEY, filtersOpen ? '1' : '0'); } catch {}
+  updateFilterChrome();
+});
+resetBtn.addEventListener('click', resetAllFilters);
 srcSel.addEventListener('change', () => { curSource = srcSel.value; renderItems(); });
+extSel.addEventListener('change', () => { curExt = extSel.value; renderItems(); });
+folderSel.addEventListener('change', () => { curFolder = folderSel.value; renderItems(); });
+timeSel.addEventListener('change', () => { curTime = timeSel.value; renderItems(); });
+sizeSel.addEventListener('change', () => { curSize = sizeSel.value; renderItems(); });
+sortSel.addEventListener('change', () => { sortMode = sortSel.value; renderItems(); });
+pvToggle.addEventListener('click', () => { previewOnly = !previewOnly; renderItems(); });
 searchInp.addEventListener('input', () => { curSearch = searchInp.value; renderItems(); });
 convSel.addEventListener('change', () => { void loadItems(); });
 refreshBtn.addEventListener('click', () => { void loadConvs(); });
