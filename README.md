@@ -82,6 +82,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.3**（2026-12-19）
+  - 弹窗互斥关闭：悬浮抽屉中 `openMediaModal`、`openCodePreview` 与 `openLightbox` 入口互调关闭其余弹窗，Aux 侧栏切换弹窗时同步停止并释放音视频播放资源。
+  - 收紧 Windows 盘符提取边界：`scanTextForLinks` 增加左边界负向断言与 `://` 排除，前置避免将 `https://...` 等 URL 误截为 `s://...`，并导出供单测验证。
+  - 补充 `/api/file` HTTP `Range` 集成测试：`main.mjs` 增加直接运行守卫并导出 `startLocalApiServer`，新增对 `.mp4` / `.mp3` 的 `200`、`206`（区间/开放尾部/后缀）、`416`（越界/非法/空文件）、`401` / `403` 与沙箱响应头的端到端校验。
 - **v1.2.2**（2026-12-19）
   - 新增多维筛选与排序（双端完整对齐）：顶栏悬浮抽屉与 Aux 侧栏面板均新增可折叠筛选面板（折叠状态持久化），支持按**来源**、**格式（扩展名）**、**目录**、**时间**（今天 / 近 24h / 近 7 天 / 近 30 天）、**大小**（`<10 KB` / `10 KB - 1 MB` / `1 - 10 MB` / `>=10 MB`）与**仅可预览**组合过滤，均带动态计数与当前选择保留。
   - 增强搜索与排序：搜索同时匹配 `relPath` / `displayPath` 与本地化目录名（英文下 `conv root`），支持空格多词 AND、`-排除` 及 `*.ext` 写法；排序扩展为 6 向（时间正倒序、名称 A-Z / Z-A 数字感知、体积大-小 / 小-大），顶栏排序按钮联动翻转当前维度方向。
@@ -130,6 +134,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.3** (2026-12-19)
+  - Modal mutual exclusion: `openMediaModal`, `openCodePreview`, and `openLightbox` in the floating drawer now close sibling modals before opening; Aux Pane resets modal state and pauses/unloads media elements when switching views.
+  - Tightened Windows drive-path boundary in `scanTextForLinks`: added left-boundary negative lookbehind and `://` exclusion to avoid matching URL tails like `s://...`, and exported the helper for direct testing.
+  - Added `/api/file` HTTP `Range` integration tests: guarded top-level startup in `main.mjs`, exported `startLocalApiServer`, and verified `200`, `206` (slice, open-ended, suffix), `416` (out-of-bounds, malformed, empty file), `401`/`403`, MIME types, and sandbox headers for `.mp4`/`.mp3`.
 - **v1.2.2** (2026-12-19)
   - Added multi-criteria filtering across both top drawer and Aux Pane with a persistent collapsible filter panel covering `Source`, `Ext`, `Folder`, `Time` (`Today`, `24h`, `7d`, `30d`), `Size` (`<10 KB`, `10 KB - 1 MB`, `1 - 10 MB`, `>=10 MB`), and `Previewable` with dynamic facet counts.
   - Enhanced search and sorting: search now matches `relPath`, `displayPath`, and localized folder labels (`conv root`), supporting space-separated AND terms, `-exclude`, and `*.ext`; added 6-mode sorting (time, numeric-aware name, size) synced with the header sort toggle.
