@@ -243,6 +243,25 @@ function collectPathsFromArgs(args, addRef) {
   }
 }
 
+export function scanTextForLinks(str, addRef) {
+  if (!str || typeof str !== 'string') return;
+  for (const m of str.matchAll(/file:\/\/\/[^\s"'`<>()\]]+/gi)) {
+    addRef(m[0]);
+  }
+  for (const m of str.matchAll(/(?<![A-Za-z0-9_])([A-Za-z]:(?:\\|\/(?!\/))[^\s"'`<>|*?\r\n]+?\.[A-Za-z0-9_-]{1,16})/g)) {
+    addRef(m[1].replace(/\\\\/g, '\\'));
+  }
+  for (const m of str.matchAll(/(?<![A-Za-z0-9_])([A-Za-z]:(?:\\|\/(?!\/))[^\s"'`<>|*?\r\n]+?[/\\](?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?])/gi)) {
+    addRef(m[1].replace(/\\\\/g, '\\'));
+  }
+  for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/[^\s"'`<>|*?:\r\n]*?\.[A-Za-z0-9_-]{1,16})(?=$|[\s"'`<>|*?),;\]])/g)) {
+    addRef(m[1]);
+  }
+  for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/(?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?),;\]])/gi)) {
+    addRef(m[1]);
+  }
+}
+
 function extractTranscriptData(cid, opts = {}) {
   const realConv = resolveSafeConversationDir(cid, opts);
   if (!realConv) return { title: '', refs: [] };
@@ -269,25 +288,6 @@ function extractTranscriptData(cid, opts = {}) {
   let title = '';
   let seq = 0;
   const refMap = new Map();
-
-  const scanTextForLinks = (str, addRef) => {
-    if (!str || typeof str !== 'string') return;
-    for (const m of str.matchAll(/file:\/\/\/[^\s"'`<>()\]]+/gi)) {
-      addRef(m[0]);
-    }
-    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?\.[A-Za-z0-9_-]{1,16})/g)) {
-      addRef(m[0].replace(/\\\\/g, '\\'));
-    }
-    for (const m of str.matchAll(/(?:[A-Za-z]:[/\\][^\s"'`<>|*?\r\n]+?[/\\](?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?])/gi)) {
-      addRef(m[0].replace(/\\\\/g, '\\'));
-    }
-    for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/[^\s"'`<>|*?:\r\n]*?\.[A-Za-z0-9_-]{1,16})(?=$|[\s"'`<>|*?),;\]])/g)) {
-      addRef(m[1]);
-    }
-    for (const m of str.matchAll(/(?:^|[\s"'`(\[=,])(\/(?!\/)[^\s"'`<>|*?:\r\n]+?\/(?:Dockerfile|Makefile|Jenkinsfile|Containerfile|Vagrantfile|Procfile|Gemfile|Rakefile))(?=$|[\s"'`<>|*?),;\]])/gi)) {
-      addRef(m[1]);
-    }
-  };
 
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
