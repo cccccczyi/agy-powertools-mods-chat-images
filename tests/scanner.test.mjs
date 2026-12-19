@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import vm from 'node:vm';
 import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
 import { buildInjectScript } from '../sidecars/chat_images/lib/ui-inject.mjs';
 import {
@@ -214,4 +215,175 @@ test('scanConversationResources preserves media, extensionless engineering files
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('aux pane inline script is syntactically valid and free of innerHTML/eval', () => {
+  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
+  const scriptMatch = mainSrc.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'aux pane script tag not found');
+  const unescaped = scriptMatch[1]
+    .replace('${cfg}', '{}')
+    .replace(/\\\\/g, '\\');
+  assert.doesNotThrow(() => new Function(unescaped));
+  assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(unescaped), false);
+
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.1' });
+  assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(injectScript), false);
+});
+
+test('inject script multi-dimensional filters handle search, facets, time, size, previewable, and sort', () => {
+  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.1' });
+  const now = Date.now();
+  const sampleItems = [
+    { id: '1', name: 'authService.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/authService.ts', previewable: true, size: 4096, mtimeMs: now - 3600000, sortTimeMs: now - 3600000 },
+    { id: '2', name: 'auth.test.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/auth.test.ts', previewable: true, size: 20480, mtimeMs: now - 2 * 86400000, sortTimeMs: now - 2 * 86400000 },
+    { id: '3', name: 'shot-2.png', ext: 'PNG', kind: 'image', source: 'upload', folderHint: '.user_uploaded', relPath: '.user_uploaded/shot-2.png', displayPath: 'C:/brain/c1/.user_uploaded/shot-2.png', previewable: false, size: 2 * 1048576, mtimeMs: now - 10 * 86400000, sortTimeMs: now - 10 * 86400000 },
+    { id: '4', name: 'app.apk', ext: 'APK', kind: 'package', source: 'artifact', folderHint: '会话根目录', relPath: 'app.apk', displayPath: 'C:/brain/c1/app.apk', previewable: false, size: 15 * 1048576, mtimeMs: now - 40 * 86400000, sortTimeMs: now - 40 * 86400000 },
+    { id: '5', name: 'shot-10.png', ext: 'PNG', kind: 'image', source: 'scratch', folderHint: 'scratch', relPath: 'scratch/shot-10.png', displayPath: 'C:/brain/c1/scratch/shot-10.png', previewable: false, size: 51200, mtimeMs: now - 1800000, sortTimeMs: now - 1800000 }
+  ];
+
+  // Extract pure helper block from generated script to exercise real logic without full browser DOM
+  const startIdx = script.indexOf('function parseSearchQuery(');
+  const endIdx = script.indexOf('function flipSortDirection(');
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'filter helpers not found');
+  const helperCode = script.slice(startIdx, endIdx);
+
+  const ctx = {
+    state: {
+      items: sampleItems,
+      lang: 'zh',
+      search: '',
+      filter: 'all',
+      sourceFilter: 'all',
+      extFilter: 'all',
+      folderFilter: 'all',
+      timeFilter: 'all',
+      sizeFilter: 'all',
+      previewOnly: false,
+      sortMode: 'time_desc'
+    },
+    tr: k => (k === 'convRoot' ? 'Conv root' : k),
+    Date,
+    Number,
+    String
+  };
+  vm.createContext(ctx);
+  vm.runInContext(helperCode, ctx);
+
+  // Default time_desc
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2', '3', '4']);
+  // Multi-term AND + exclude + path match
+  ctx.state.search = 'repo/src/auth -test *.ts';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1']);
+  // Reset search, test size & time
+  ctx.state.search = '';
+  ctx.state.sizeFilter = '10k_1m';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '2']);
+  ctx.state.sizeFilter = 'gt10m';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
+  ctx.state.sizeFilter = 'all';
+  ctx.state.timeFilter = '24h';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1']);
+  ctx.state.timeFilter = '7d';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2']);
+  ctx.state.timeFilter = 'all';
+  // Facet ext + folder + previewOnly
+  ctx.state.extFilter = 'PNG';
+  ctx.state.folderFilter = 'scratch';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5']);
+  ctx.state.extFilter = 'all';
+  ctx.state.folderFilter = 'all';
+  ctx.state.previewOnly = true;
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1', '2']);
+  ctx.state.previewOnly = false;
+  // Numeric-aware name sort and size sort
+  ctx.state.filter = 'image';
+  ctx.state.sortMode = 'name_asc';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.name), ['shot-2.png', 'shot-10.png']);
+  ctx.state.filter = 'all';
+  ctx.state.sortMode = 'size_desc';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4', '3', '5', '2', '1']);
+  assert.equal(ctx.activeFilterCount(true, true), 0);
+  ctx.state.extFilter = 'TS';
+  ctx.state.search = 'auth';
+  assert.equal(ctx.activeFilterCount(true, true), 2);
+  assert.equal(ctx.activeFilterCount(false, false), 1);
+  // English folder label localization and search matching for conv root
+  ctx.state.lang = 'en';
+  assert.equal(ctx.folderLabel('会话根目录'), 'Conv root');
+  assert.equal(ctx.folderLabel('scratch'), 'scratch');
+  ctx.state.extFilter = 'all';
+  ctx.state.search = 'conv root';
+  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
+  ctx.state.search = '';
+
+  // Regression: dynamic media/other auto-reset runs before shownCount in updateFilterChrome
+  const updStart = script.indexOf('function updateFilterChrome()');
+  const updBody = script.slice(updStart, updStart + 500);
+  assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
+
+  // Regression: isEditableTarget ignores contenteditable editors and descendants
+  const editStart = script.indexOf('function isEditableTarget(');
+  const editEnd = script.indexOf('const onKeyDown =', editStart);
+  assert.ok(editStart > 0 && editEnd > editStart);
+  vm.runInContext(script.slice(editStart, editEnd), ctx);
+  assert.equal(ctx.isEditableTarget({ tagName: 'INPUT' }), true);
+  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
+  assert.equal(ctx.isEditableTarget({ tagName: 'SPAN', closest: sel => (sel === '[contenteditable="true"]' ? {} : null) }), true);
+  assert.equal(ctx.isEditableTarget({ tagName: 'BUTTON', isContentEditable: false, closest: () => null }), false);
+});
+
+test('aux pane inline filters handle search, facets, time, size, previewable, sort, and reset ordering', () => {
+  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
+  const scriptMatch = mainSrc.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const code = scriptMatch[1].replace('${cfg}', '{}').replace(/\\\\/g, '\\');
+  const fnStart = code.indexOf('function folderLabel(');
+  const fnEnd = code.indexOf('function kindLabel(', fnStart);
+  const s = code.indexOf('function parseSearchQuery(');
+  const e = code.indexOf('function updateFilterChrome(');
+  const editStart = code.indexOf('function isEditableTarget(');
+  const editEnd = code.indexOf("document.addEventListener('keydown'", editStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart && s > 0 && e > s && editStart > 0 && editEnd > editStart);
+
+  const now = Date.now();
+  const ctx = {
+    curLang: 'en',
+    tr: k => (k === 'convRoot' ? 'Conv root' : k),
+    curItems: [
+      { id: '1', name: 'a.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src', relPath: '', displayPath: 'C:/p/src/a.ts', previewable: true, size: 2048, mtimeMs: now - 1000, sortTimeMs: now - 1000 },
+      { id: '2', name: 'a.test.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src', relPath: '', displayPath: 'C:/p/src/a.test.ts', previewable: true, size: 50000, mtimeMs: now - 10 * 86400000, sortTimeMs: now - 10 * 86400000 },
+      { id: '3', name: 'root.apk', ext: 'APK', kind: 'package', source: 'artifact', folderHint: '会话根目录', relPath: 'root.apk', displayPath: 'C:/b/root.apk', previewable: false, size: 2 * 1048576, mtimeMs: now - 2000, sortTimeMs: now - 2000 }
+    ],
+    curSearch: 'p/src -test *.ts',
+    curSource: 'all', curFilter: 'all', curExt: 'all', curFolder: 'all', curTime: 'all', curSize: 'all', previewOnly: false, sortMode: 'time_desc',
+    Date, Number, String
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code.slice(fnStart, fnEnd) + '\n' + code.slice(s, e) + '\n' + code.slice(editStart, editEnd), ctx);
+
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1']);
+  ctx.curSearch = 'conv root';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3']);
+  ctx.curSearch = '';
+  ctx.curSize = '10k_1m';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['2']);
+  ctx.curSize = '1m_10m';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3']);
+  ctx.curSize = 'all';
+  ctx.curTime = '7d';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1', '3']);
+  ctx.curTime = 'all';
+  ctx.previewOnly = true;
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1', '2']);
+  ctx.previewOnly = false;
+  ctx.sortMode = 'name_asc';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['2', '1', '3']);
+  ctx.sortMode = 'size_desc';
+  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3', '2', '1']);
+  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
+  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', closest: () => null }), false);
+
+  const updBody = code.slice(e, e + 420);
+  assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
 });
