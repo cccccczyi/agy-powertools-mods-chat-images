@@ -43,8 +43,20 @@ jobs:
           git tag -a "${TAG}" -m "Release ${TAG}"
           git push origin "${TAG}"
 
+          TAG="${TAG}" NOTES_FILE="${STAGE_DIR}/RELEASE_NOTES.md" node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG;
+            const md = fs.readFileSync("README.md", "utf8").replace(/\r\n/g, "\n");
+            const re = new RegExp(`^- \\*\\*${tag.replace(/\./g, "\\.")}\\*\\*[^\\n]*\\n((?:  - .*\\n?)+)`, "gm");
+            const hits = [...md.matchAll(re)].map(m => m[0].trim());
+            const notes = hits.length
+              ? hits.join("\n\n")
+              : `Release ${tag}: 会话文件墙 (Chat File Wall) 伴生插件，支持当前会话图片、音视频、安装包、代码与文档汇总、多维筛选预览、消息定位与本地目录高亮。`;
+            fs.writeFileSync(process.env.NOTES_FILE, notes + "\n", "utf8");
+          '
+
           gh release create "${TAG}" \
             "${PKG_NAME}.zip" \
             "${PKG_NAME}.zip.sha256" \
             --title "${TAG}" \
-            --notes "Release ${TAG}: 会话文件墙 (Chat File Wall) 伴生插件，支持当前会话图片、安装包/压缩包、代码与文档汇总预览、消息定位与本地目录高亮。"
+            --notes-file "${STAGE_DIR}/RELEASE_NOTES.md"
