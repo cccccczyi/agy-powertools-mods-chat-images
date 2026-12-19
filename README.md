@@ -10,7 +10,7 @@
 
 ### 主要功能
 
-- **顶栏悬浮文件墙（`Alt+I`）与侧栏原生面板（Aux Pane）**：两处入口功能完整对齐，均支持分类标签、来源筛选（上传 / 产物 / 临时 / 引用）、即时搜索、时间排序与中英文一键切换。
+- **顶栏悬浮文件墙（`Alt+I`）与侧栏原生面板（Aux Pane）**：两处入口功能完整对齐，均支持分类标签、多维筛选（来源 / 格式 / 目录 / 时间 / 大小 / 仅可预览）、增强搜索（路径匹配、空格 AND、`-排除`、`*.ext`）、6 向排序、可移除筛选标签、`/` 快捷聚焦与中英文一键切换。
 - **全类型自动归类与精确排序**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，引用资源优先按会话出现时间排序，会话下拉显示可读标题摘要。
 - **安全图文、音视频与源码预览**：
   - **图片**：站内全屏灯箱预览，支持放大缩放与 `←`/`→` 切换。
@@ -82,6 +82,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.2**（2026-12-19）
+  - 新增多维筛选与排序（双端完整对齐）：顶栏悬浮抽屉与 Aux 侧栏面板均新增可折叠筛选面板（折叠状态持久化），支持按**来源**、**格式（扩展名）**、**目录**、**时间**（今天 / 近 24h / 近 7 天 / 近 30 天）、**大小**（`<10 KB` / `10 KB - 1 MB` / `1 - 10 MB` / `>=10 MB`）与**仅可预览**组合过滤，均带动态计数与当前选择保留。
+  - 增强搜索与排序：搜索同时匹配 `relPath` / `displayPath` 与本地化目录名（英文下 `conv root`），支持空格多词 AND、`-排除` 及 `*.ext` 写法；排序扩展为 6 向（时间正倒序、名称 A-Z / Z-A 数字感知、体积大-小 / 小-大），顶栏排序按钮联动翻转当前维度方向。
+  - 交互与稳定性修复：新增可移除已选筛选标签（Chips）、实时匹配统计、空状态一键重置及 `/` 快捷聚焦搜索框（拦截 `contenteditable` 编辑区避免误抢主聊天框焦点）；修复 `media`/`other` 自动回退时序导致的统计短暂错位；清理冗余 `I18N` 键并补充双端回归测试。
 - **v1.2.1**（2026-12-18）
   - 扩展格式识别：新增音视频（`.mp4` / `.webm` / `.mov` / `.mkv` / `.mp3` / `.wav` / `.flac` / `.ogg` 等）、动态/图标图像（`.apng` / `.jfif` / `.cur`）、多包格式（`.apks` / `.appx` / `.msixbundle` / `.lz4` / `.lzma`）、逆向与工程配置（`.smali` / `.asm` / `.patch` / `.diff` / `.pem` / `.crt` / `.tf` / `.hcl` / `.nix` 及 `Dockerfile` / `Makefile` / `Gemfile` 等无扩展名工程文件）、文档与字幕（`.wps` / `.et` / `.dps` / `.rst` / `.srt` / `.vtt` / `.ass`）；在引用列表中保留 `.so` / `.dll` / `.dex` / `.jks` / `.ttf` / `.sqlite` / `.onnx` / `.psd` 等重要文件，并屏蔽 `.ssh` / `.aws` / `.gnupg` 敏感目录。
   - 新增媒体标签与播放：顶栏抽屉与 Aux 面板新增「媒体」动态标签及自适应弹窗播放器（`<video>` / `<audio>`），`/api/file` 支持 HTTP `Range` 分片传输（`206` / `416`）。
@@ -103,7 +107,7 @@ Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertoo
 
 ### Key Features
 
-- **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, source filtering (`Upload`, `Artifact`, `Scratch`, `Ref`), live search, chronological toggle, readable conversation titles, and instant `EN / 中` language switching.
+- **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, multi-criteria filtering (`Source`, `Ext`, `Folder`, `Time`, `Size`, `Previewable`), enhanced search (full path, space-separated AND, `-exclude`, `*.ext`), 6-mode sorting, removable filter chips, `/` search focus shortcut, readable conversation titles, and instant `EN / 中` language switching.
 - **Safe Media & Source Previews**:
   - Full-screen image lightbox with zoom and `←` / `→` navigation, plus an inline `<video>`/`<audio>` modal with HTTP `Range` seeking support.
   - Syntax-safe text/code modal with line numbers, in-file keyword filtering, binary `\0` guard, UTF-8 boundary-safe truncation, and one-click Copy Text / Copy Path.
@@ -126,6 +130,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.2** (2026-12-19)
+  - Added multi-criteria filtering across both top drawer and Aux Pane with a persistent collapsible filter panel covering `Source`, `Ext`, `Folder`, `Time` (`Today`, `24h`, `7d`, `30d`), `Size` (`<10 KB`, `10 KB - 1 MB`, `1 - 10 MB`, `>=10 MB`), and `Previewable` with dynamic facet counts.
+  - Enhanced search and sorting: search now matches `relPath`, `displayPath`, and localized folder labels (`conv root`), supporting space-separated AND terms, `-exclude`, and `*.ext`; added 6-mode sorting (time, numeric-aware name, size) synced with the header sort toggle.
+  - UX & stability fixes: added removable active filter chips, live matched/total counters, empty-state reset button, and `/` search shortcut guarded against `contenteditable` editors; fixed `media`/`other` auto-reset ordering in `updateFilterChrome()`; removed unused `I18N` keys and added regression tests for both entrypoints.
 - **v1.2.1** (2026-12-18)
   - Expanded format coverage: added audio/video (`.mp4`, `.webm`, `.mov`, `.mkv`, `.mp3`, `.wav`, `.flac`, `.ogg`, etc.), animated/icon images (`.apng`, `.jfif`, `.cur`), additional packages (`.apks`, `.appx`, `.msixbundle`, `.lz4`, `.lzma`), source/reverse/infra configs (`.smali`, `.asm`, `.patch`, `.diff`, `.pem`, `.crt`, `.tf`, `.hcl`, `.nix`, plus extensionless `Dockerfile`, `Makefile`, `Gemfile`, etc.), and docs/subtitles (`.wps`, `.et`, `.dps`, `.rst`, `.srt`, `.vtt`, `.ass`); kept key binary assets (`.so`, `.dll`, `.dex`, `.jks`, `.ttf`, `.sqlite`, `.onnx`, `.psd`) in `ref` results while skipping `.ssh`/`.aws`/`.gnupg`.
   - Added dynamic `Media` tab, inline `<video>`/`<audio>` modal players in both top drawer and Aux Pane, and HTTP `Range` byte streaming (`206`/`416`) on `/api/file`.
