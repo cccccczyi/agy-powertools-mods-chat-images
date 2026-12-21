@@ -3,8 +3,9 @@ import { existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, c
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isValidCid, readLocalTitles } from './local-titles.mjs';
+export { isValidCid };
 
-const CID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|svg|ico|avif|apng|jfif|cur)$/i;
 const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|mkv|avi|flv|m4v)$/i;
 const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|flac|m4a|aac|opus)$/i;
@@ -77,10 +78,6 @@ export function getAppDataDir(env = process.env, home = homedir()) {
 
 export function getBrainDir(env = process.env, home = homedir()) {
   return join(getAppDataDir(env, home), 'brain');
-}
-
-export function isValidCid(cid) {
-  return typeof cid === 'string' && CID_RE.test(cid.trim());
 }
 
 export function getMimeType(filePath) {
@@ -209,16 +206,6 @@ function tryResolveLocalRef(raw) {
   }
 }
 
-function extractCleanUserTitle(rawContent) {
-  let s = String(rawContent || '');
-  const reqMatch = s.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/i);
-  if (reqMatch) s = reqMatch[1];
-  s = s.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\[Attachment:[^\]]*\]/gi, ' ');
-  s = s.replace(/\s+/g, ' ').trim();
-  if (!s) return '';
-  return s.length > 28 ? `${s.slice(0, 28)}...` : s;
-}
-
 function collectPathsFromArgs(args, addRef) {
   if (!args || typeof args !== 'object') return;
   for (const key of ['Path', 'TargetFile', 'AbsolutePath', 'OutputFile', 'ArtifactPath', 'path']) {
@@ -262,18 +249,18 @@ export function scanTextForLinks(str, addRef) {
   }
 }
 
-function extractTranscriptData(cid, opts = {}) {
+function transcriptReferences(cid, opts = {}) {
   const realConv = resolveSafeConversationDir(cid, opts);
-  if (!realConv) return { title: '', refs: [] };
+  if (!realConv) return [];
   const logPath = join(realConv, '.system_generated', 'logs', 'transcript.jsonl');
-  if (!existsSync(logPath)) return { title: '', refs: [] };
+  if (!existsSync(logPath)) return [];
 
   let st;
   try {
     st = statSync(logPath);
-    if (st.size > 16 * 1024 * 1024) return { title: '', refs: [] };
+    if (st.size > 16 * 1024 * 1024) return [];
   } catch {
-    return { title: '', refs: [] };
+    return [];
   }
 
   const sig = `${Math.round(st.mtimeMs)}:${st.size}`;
@@ -283,9 +270,8 @@ function extractTranscriptData(cid, opts = {}) {
   }
 
   let text = '';
-  try { text = readFileSync(logPath, 'utf8'); } catch { return { title: '', refs: [] }; }
+  try { text = readFileSync(logPath, 'utf8'); } catch { return []; }
 
-  let title = '';
   let seq = 0;
   const refMap = new Map();
 
@@ -316,22 +302,22 @@ function extractTranscriptData(cid, opts = {}) {
         }
       }
     } else if (obj.type === 'USER_INPUT') {
-      if (!title) title = extractCleanUserTitle(obj.content);
       scanTextForLinks(obj.content, addRef);
     }
   }
 
-  const data = { title, refs: [...refMap.values()] };
+  const data = [...refMap.values()];
   setBoundedCache(transcriptRefCache, realConv, { sig, data });
   return data;
 }
 
 export function extractTranscriptFileRefs(cid, opts = {}) {
-  return extractTranscriptData(cid, opts).refs.map(r => r.absPath);
+  return transcriptReferences(cid, opts).map(r => r.absPath);
 }
 
 export function extractConversationTitle(cid, opts = {}) {
-  return extractTranscriptData(cid, opts).title;
+  if (!isValidCid(cid)) return '';
+  return readLocalTitles(getAppDataDir(opts.env, opts.home), [cid]).get(cid) || '';
 }
 
 export function scanConversationResources(cid, opts = {}) {
@@ -415,8 +401,7 @@ export function scanConversationResources(cid, opts = {}) {
   walk(realConv, '', 0);
 
   if (includeRefs) {
-    const { refs } = extractTranscriptData(cid, opts);
-    for (const ref of refs) {
+    for (const ref of transcriptReferences(cid, opts)) {
       pushFile(ref.absPath, 'ref', '', { eventTimeMs: ref.eventTimeMs, refSeq: ref.refSeq });
     }
   }
@@ -520,7 +505,6 @@ export function listRecentImageConversations({ limit = 24, env = process.env, ho
     const latestMtime = res.reduce((m, x) => Math.max(m, x.sortTimeMs || x.mtimeMs), c.mtimeMs);
     out.push({
       cid: c.cid,
-      title: extractConversationTitle(c.cid, { env, home }),
       count: res.length,
       imageCount: res.filter(x => x.kind === 'image').length,
       mediaCount: res.filter(x => x.kind === 'media').length,
@@ -531,6 +515,9 @@ export function listRecentImageConversations({ limit = 24, env = process.env, ho
       latestMtime
     });
   }
+  // Titles can change without any change to the transcript or its referenced files.
+  const titles = readLocalTitles(getAppDataDir(env, home), out.map(c => c.cid));
+  for (const entry of out) entry.title = titles.get(entry.cid) || '';
   out.sort((a, b) => b.latestMtime - a.latestMtime);
   return out;
 }

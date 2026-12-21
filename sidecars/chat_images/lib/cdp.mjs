@@ -86,6 +86,53 @@ export function isChatTargetUrl(url) {
   return /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(url || ''));
 }
 
+function chatPages(targets) {
+  return Array.isArray(targets) ? targets.filter(
+    t => t?.type === 'page' && t.webSocketDebuggerUrl && isChatTargetUrl(t.url)
+  ) : [];
+}
+
+// Runs in the chat window. Only return names for the requested conversation IDs.
+export function readChatTitles(ids) {
+  const wanted = new Set(ids);
+  const titles = Object.create(null);
+  const put = (id, name) => {
+    if (!wanted.has(id) || typeof name !== 'string') return;
+    const title = name.trim();
+    if (!title || title === id) return;
+    titles[id] = title;
+    wanted.delete(id);
+  };
+  const adapter = globalThis.__agyNativeAdapter;
+  try {
+    const directory = adapter?.conversationDirectory?.()?.byId;
+    for (const id of wanted) put(id, directory?.[id]?.title);
+  } catch {}
+  // A visible row also works when Powertools is absent or still starting.
+  if (wanted.size) {
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id], .agy-sidebar-row');
+    for (const row of rows) {
+      const id = row.dataset.cascadeId || row.querySelector('a[href^="/c/"]')?.getAttribute('href')?.split(/[/?#]/)[2];
+      if (!wanted.has(id) || row.querySelector('[data-testid="inline-edit-input"]')) continue;
+      for (const span of row.querySelectorAll('span.truncate')) {
+        if (!span.closest('.text-muted-foreground, [data-agy-powertools-root], [data-testid="subagent-node"]')) {
+          put(id, span.textContent);
+          if (!wanted.has(id)) break;
+        }
+      }
+    }
+  }
+  try {
+    const summaries = wanted.size && adapter?.store?.()?.getState?.()?.trajectorySummaries?.summaries;
+    for (const id of wanted) {
+      const entry = summaries?.[id];
+      put(id, entry?.annotations?.title);
+      put(id, entry?.summary);
+    }
+  } catch {}
+  return titles;
+}
+
 export function createCdpInjector({ apiBase, token, version = '1.2.3' }) {
   let timer = null;
   let running = false;
@@ -104,11 +151,8 @@ export function createCdpInjector({ apiBase, token, version = '1.2.3' }) {
       const targets = await fetchJson(`http://127.0.0.1:${port}/json/list`);
       if (!Array.isArray(targets)) return;
       lastConnected = true;
-      const chatPages = targets.filter(
-        t => t && t.type === 'page' && t.webSocketDebuggerUrl && isChatTargetUrl(t.url)
-      );
       const expr = buildInjectScript({ apiBase, token, version });
-      for (const page of chatPages) {
+      for (const page of chatPages(targets)) {
         try {
           await evalOnTarget(page.webSocketDebuggerUrl, expr);
         } catch {}
@@ -135,6 +179,26 @@ export function createCdpInjector({ apiBase, token, version = '1.2.3' }) {
     },
     isConnected() {
       return lastConnected;
+    },
+    async conversationTitles(ids, currentCid) {
+      const port = readDebugPort();
+      const titles = new Map();
+      if (!port || !ids.length) return titles;
+      const targets = await fetchJson('http://127.0.0.1:' + port + '/json/list', 700).catch(() => []);
+      const pages = chatPages(targets);
+      const matches = page => new URL(page.url).pathname.split('/')[2] === currentCid;
+      pages.sort((a, b) => Number(matches(b)) - Number(matches(a)));
+      const expression = '(' + readChatTitles.toString() + ')(' + JSON.stringify(ids) + ')';
+      const results = await Promise.all(pages.map(page =>
+        evalOnTarget(page.webSocketDebuggerUrl, expression, 800).catch(() => null)
+      ));
+      for (const result of results) {
+        for (const id of ids) {
+          const title = result?.[id];
+          if (!titles.has(id) && typeof title === 'string' && title.trim()) titles.set(id, title.trim());
+        }
+      }
+      return titles;
     },
     async jumpToImage(cid, item) {
       const port = readDebugPort();
