@@ -10,8 +10,13 @@
 
 ### 主要功能
 
-- **顶栏悬浮文件墙（`Alt+I`）与侧栏原生面板（Aux Pane）**：两处入口功能完整对齐，均支持分类标签、多维筛选（来源 / 格式 / 目录 / 时间 / 大小 / 仅可预览）、增强搜索（路径匹配、空格 AND、`-排除`、`*.ext`）、6 向排序、可移除筛选标签、`/` 快捷聚焦与中英文一键切换。
-- **全类型自动归类与精确排序**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，引用资源优先按会话出现时间排序，会话下拉显示可读标题摘要。
+- **顶栏浮窗（`Alt+I`）和原生侧栏（Aux Pane）** 共用同一套文件墙界面和操作。默认显示紧凑方框，窄侧栏自动切为单列。可切换为一行一个文件的列表，两种视图均支持「紧凑」和「标准」。两个入口分别记住上次选择，切换布局时保留搜索、筛选、排序和浏览位置。
+- **侧栏会话选择** 优先跟随当前会话，也可手动查看最近会话。下拉框按会话 ID 匹配主窗口中的名称，缺失时读取本地保存的标题。同名或缺少标题时会显示短 ID。改名后点击刷新可立即更新。宿主未提供当前会话时，首次打开会显示最近包含文件的会话。加载失败时可在面板内重试。两处都列出本地文件及会话中引用的文件，只有浮窗能额外读取聊天页面中尚未保存的图片。
+- **文件图标** 按扩展名配色。Word 用蓝色，Excel 和 CSV 用绿色，PowerPoint 用橙色，PDF 用红色。列表中的文字、表格、演示和 PDF 各有不同的图形，深色主题下会自动调亮。
+- **拖动引用** 在侧栏或浮窗中，按住单个本地文件的图标或文件名，拖到会话正文、会话区留白或输入框。看到「松开以引用文件」后松手，即可将引用加入当前草稿。如果只看到「松开复制路径」，松手后可在输入框中手动粘贴。侧栏选中历史会话时也可以这样操作。按 `Esc` 或拖回文件墙松手可取消。插件优先使用 Agy Powertools 的原生文件引用，无法引用时会尝试在光标处插入完整路径，输入框不可写时会尝试复制路径并提示。不会自动发送消息。
+- **文件操作** 点击文件主体即可查看或播放。紧凑方框和列表右侧可直接复制路径，点击「…」查看完整路径、定位到原消息或打开所在文件夹。标准方框保留大缩略图与文字按钮。无本地路径的页面图片不显示路径操作。
+- **查找文件** 支持分类、多维筛选（来源、格式、目录、时间、大小、仅可预览）、路径搜索、空格 AND、`-排除`、`*.ext`、六种排序和中英文切换。按 `/` 聚焦搜索框。高级筛选首次默认收起，列表可点击文件名、时间或大小的列标题切换排序。
+- **全类型自动归类与精确排序**：整合当前会话本地目录（`.user_uploaded`、产物目录、`scratch/` 一级文件）与 `transcript.jsonl` 引用的本地文件，引用资源优先按会话出现时间排序。
 - **安全图文、音视频与源码预览**：
   - **图片**：站内全屏灯箱预览，支持放大缩放与 `←`/`→` 切换。
   - **音视频**：支持 HTTP Range 断点续播，点击「播放」直接在弹窗内预览视频或音频。
@@ -111,7 +116,12 @@ Companion plugin for [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertoo
 
 ### Key Features
 
-- **Unified Top Drawer (`Alt+I`) & Native Aux Pane**: Both views support category tabs, multi-criteria filtering (`Source`, `Ext`, `Folder`, `Time`, `Size`, `Previewable`), enhanced search (full path, space-separated AND, `-exclude`, `*.ext`), 6-mode sorting, removable filter chips, `/` search focus shortcut, readable conversation titles, and instant `EN / 中` language switching.
+- **Top drawer (`Alt+I`) and Aux Pane** share one file wall, including controls, previews, and actions. The compact grid adapts to a single column in a narrow pane. Switch between Grid and List, and choose Compact or Standard density. Each surface remembers its own preferences. Layout changes preserve search, filters, sorting, and the file in view.
+- **Conversation selection** The pane follows the active conversation and lets you browse recent conversations. It matches names by conversation ID using the main window and locally saved titles. Duplicate or missing names show a short ID. Click Refresh to see a rename immediately. When the host supplies no active ID on startup, it opens the most recent conversation with files. If loading fails, use Retry in the pane. Both surfaces include local and referenced files. The drawer can also show unsaved images from the chat page.
+- **File icons** Extensions determine the color. Word uses blue, Excel and CSV use green, PowerPoint uses orange, and PDF uses red. Each has a distinct shape in List view. Colors brighten in dark mode.
+- **Drag to reference a file** Drag one local file by its icon or name from the pane or drawer onto the conversation, its blank space, or the message box. Release when you see “Release to reference file”. If you see “Release to copy path”, drop the file and paste the path into the draft. The reference goes into the active chat’s draft even when the pane shows an older conversation. Press `Esc` or drop back on the wall to cancel. If Agy Powertools cannot add a native file mention, the wall tries to insert the full path at the caret, then to copy it to the clipboard with a notification. It never sends a message.
+- **File actions** Click a file to preview it or play media. Compact cards and list rows offer a copy-path shortcut and a “…” menu for the full path, message location, and containing folder. Standard cards show large thumbnails and text buttons. Page images without local paths omit path actions.
+- **Finding files** Filter by category, source, extension, folder, time, size, or preview availability. Search by full path, space-separated AND terms, `-exclude`, or `*.ext`. Press `/` to focus search. Advanced filters start collapsed. Choose one of six sort orders or click the Name, Time, and Size headers in List view.
 - **Safe Media & Source Previews**:
   - Full-screen image lightbox with zoom and `←` / `→` navigation, plus an inline `<video>`/`<audio>` modal with HTTP `Range` seeking support.
   - Syntax-safe text/code modal with line numbers, in-file keyword filtering, binary `\0` guard, UTF-8 boundary-safe truncation, and one-click Copy Text / Copy Path.

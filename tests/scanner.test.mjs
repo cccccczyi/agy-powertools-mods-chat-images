@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
+import { registerAuxPane } from '../sidecars/chat_images/lib/aux-pane.mjs';
 import { buildInjectScript } from '../sidecars/chat_images/lib/ui-inject.mjs';
 import { startLocalApiServer } from '../sidecars/chat_images/main.mjs';
 import {
@@ -111,7 +112,7 @@ test('readSafeTextPreview rejects binary files and avoids split UTF-8 tails', ()
   }
 });
 
-test('extractConversationTitle and transcript ref ordering use message timestamp and multi-arg tool calls', () => {
+test('titles are independent of the first prompt and transcript references keep their own timestamps', () => {
   const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-ref-'));
   try {
     const cid = 'conv-refs-87654321';
@@ -146,7 +147,12 @@ test('extractConversationTitle and transcript ref ordering use message timestamp
     writeFileSync(join(logs, 'transcript.jsonl'), lines, 'utf8');
 
     const env = { ANTIGRAVITY_APP_DATA_DIR: root };
-    assert.equal(extractConversationTitle(cid, { env }), '检查部署脚本是否正常');
+    assert.equal(extractConversationTitle(cid, { env }), '');
+    assert.equal(listRecentImageConversations({ env })[0].title, '');
+    mkdirSync(join(root, 'annotations'));
+    const annotation = join(root, 'annotations', cid + '.pbtxt');
+    writeFileSync(annotation, 'title: "部署计划"');
+    assert.equal(extractConversationTitle(cid, { env }), '部署计划');
 
     const items = scanConversationResources(cid, { env, forceFresh: true });
     assert.equal(items.length, 2);
@@ -154,9 +160,10 @@ test('extractConversationTitle and transcript ref ordering use message timestamp
     assert.equal(items[1].name, 'legacy-deploy.ps1');
     assert.ok(items[1].sortTimeMs >= Date.parse('2026-12-18T03:00:00Z'));
 
+    writeFileSync(annotation, 'title: "重新命名的部署计划"');
     const convs = listRecentImageConversations({ env });
     assert.equal(convs.length, 1);
-    assert.equal(convs[0].title, '检查部署脚本是否正常');
+    assert.equal(convs[0].title, '重新命名的部署计划');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -219,193 +226,159 @@ test('scanConversationResources preserves media, extensionless engineering files
   }
 });
 
-test('aux pane inline script is syntactically valid and free of innerHTML/eval', () => {
-  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
-  const scriptMatch = mainSrc.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'aux pane script tag not found');
-  const unescaped = scriptMatch[1]
-    .replace('${cfg}', '{}')
-    .replace(/\\\\/g, '\\');
-  assert.doesNotThrow(() => new Function(unescaped));
-  assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(unescaped), false);
-
-  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
-  assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(injectScript), false);
-});
-
-test('inject script multi-dimensional filters handle search, facets, time, size, previewable, and sort', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
-  const now = Date.now();
-  const sampleItems = [
-    { id: '1', name: 'authService.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/authService.ts', previewable: true, size: 4096, mtimeMs: now - 3600000, sortTimeMs: now - 3600000 },
-    { id: '2', name: 'auth.test.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/auth.test.ts', previewable: true, size: 20480, mtimeMs: now - 2 * 86400000, sortTimeMs: now - 2 * 86400000 },
-    { id: '3', name: 'shot-2.png', ext: 'PNG', kind: 'image', source: 'upload', folderHint: '.user_uploaded', relPath: '.user_uploaded/shot-2.png', displayPath: 'C:/brain/c1/.user_uploaded/shot-2.png', previewable: false, size: 2 * 1048576, mtimeMs: now - 10 * 86400000, sortTimeMs: now - 10 * 86400000 },
-    { id: '4', name: 'app.apk', ext: 'APK', kind: 'package', source: 'artifact', folderHint: '会话根目录', relPath: 'app.apk', displayPath: 'C:/brain/c1/app.apk', previewable: false, size: 15 * 1048576, mtimeMs: now - 40 * 86400000, sortTimeMs: now - 40 * 86400000 },
-    { id: '5', name: 'shot-10.png', ext: 'PNG', kind: 'image', source: 'scratch', folderHint: 'scratch', relPath: 'scratch/shot-10.png', displayPath: 'C:/brain/c1/scratch/shot-10.png', previewable: false, size: 51200, mtimeMs: now - 1800000, sortTimeMs: now - 1800000 }
-  ];
-
-  // Extract pure helper block from generated script to exercise real logic without full browser DOM
-  const startIdx = script.indexOf('function parseSearchQuery(');
-  const endIdx = script.indexOf('function flipSortDirection(');
-  assert.ok(startIdx > 0 && endIdx > startIdx, 'filter helpers not found');
-  const helperCode = script.slice(startIdx, endIdx);
-
-  const ctx = {
-    state: {
-      items: sampleItems,
-      lang: 'zh',
-      search: '',
-      filter: 'all',
-      sourceFilter: 'all',
-      extFilter: 'all',
-      folderFilter: 'all',
-      timeFilter: 'all',
-      sizeFilter: 'all',
-      previewOnly: false,
-      sortMode: 'time_desc'
-    },
-    tr: k => (k === 'convRoot' ? 'Conv root' : k),
-    Date,
-    Number,
-    String
+function auxRoutes(apiBase, token) {
+  class SdkResponse {
+    constructor(body, options) { Object.assign(this, { body, ...options }); }
+  }
+  const routes = new Map();
+  const app = {
+    page: (path, fn) => routes.set(path, fn),
+    api: (path, fn, method) => routes.set(method + ' ' + path, fn)
   };
-  vm.createContext(ctx);
-  vm.runInContext(helperCode, ctx);
+  registerAuxPane(app, { Response: SdkResponse, apiBase, token, version: 'test' });
+  const html = routes.get('/')().body;
+  const key = html.match(/data-key="([a-f0-9]+)"/)[1];
+  return { routes, html, key, script: routes.get('GET /wall.js')().body };
+}
 
-  // Default time_desc
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2', '3', '4']);
-  // Multi-term AND + exclude + path match
-  ctx.state.search = 'repo/src/auth -test *.ts';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1']);
-  // Reset search, test size & time
-  ctx.state.search = '';
-  ctx.state.sizeFilter = '10k_1m';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '2']);
-  ctx.state.sizeFilter = 'gt10m';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
-  ctx.state.sizeFilter = 'all';
-  ctx.state.timeFilter = '24h';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1']);
-  ctx.state.timeFilter = '7d';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2']);
-  ctx.state.timeFilter = 'all';
-  // Facet ext + folder + previewOnly
-  ctx.state.extFilter = 'PNG';
-  ctx.state.folderFilter = 'scratch';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5']);
-  ctx.state.extFilter = 'all';
-  ctx.state.folderFilter = 'all';
-  ctx.state.previewOnly = true;
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1', '2']);
-  ctx.state.previewOnly = false;
-  // Numeric-aware name sort and size sort
-  ctx.state.filter = 'image';
-  ctx.state.sortMode = 'name_asc';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.name), ['shot-2.png', 'shot-10.png']);
-  ctx.state.filter = 'all';
-  ctx.state.sortMode = 'size_desc';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4', '3', '5', '2', '1']);
-  assert.equal(ctx.activeFilterCount(true, true), 0);
-  ctx.state.extFilter = 'TS';
-  ctx.state.search = 'auth';
-  assert.equal(ctx.activeFilterCount(true, true), 2);
-  assert.equal(ctx.activeFilterCount(false, false), 1);
-  // English folder label localization and search matching for conv root
-  ctx.state.lang = 'en';
-  assert.equal(ctx.folderLabel('会话根目录'), 'Conv root');
-  assert.equal(ctx.folderLabel('scratch'), 'scratch');
-  ctx.state.extFilter = 'all';
-  ctx.state.search = 'conv root';
-  assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
-  ctx.state.search = '';
+const localBase = 'http://127.0.0.1:12345';
+const wallScripts = {
+  drawer: buildInjectScript({ apiBase: localBase, token: 'abc' }),
+  pane: auxRoutes(localBase, 'private-aux-token').script
+};
 
-  // Regression: dynamic media/other auto-reset runs before shownCount in updateFilterChrome
-  const updStart = script.indexOf('function updateFilterChrome()');
-  const updBody = script.slice(updStart, updStart + 500);
-  assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
-
-  // Regression: isEditableTarget ignores contenteditable editors and descendants
-  const editStart = script.indexOf('function isEditableTarget(');
-  const editEnd = script.indexOf('const onKeyDown =', editStart);
-  assert.ok(editStart > 0 && editEnd > editStart);
-  vm.runInContext(script.slice(editStart, editEnd), ctx);
-  assert.equal(ctx.isEditableTarget({ tagName: 'INPUT' }), true);
-  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
-  assert.equal(ctx.isEditableTarget({ tagName: 'SPAN', closest: sel => (sel === '[contenteditable="true"]' ? {} : null) }), true);
-  assert.equal(ctx.isEditableTarget({ tagName: 'BUTTON', isContentEditable: false, closest: () => null }), false);
+test('aux pane uses the shared runtime with same-origin assets and keeps private API credentials server-side', () => {
+  const { html, script, routes } = auxRoutes(localBase, 'private-aux-token');
+  assert.ok(html.includes('src="/preload.js"') && html.includes('src="/wall.js"'));
+  assert.ok(html.includes('href="/wall.css"'));
+  assert.equal(routes.get('/')().headers['Cache-Control'], 'no-store');
+  const styles = routes.get('GET /wall.css')();
+  assert.match(styles.contentType, /^text\/css/);
+  assert.ok(styles.body.includes('.ptmod-ci-pane'));
+  assert.ok(wallScripts.drawer.includes(JSON.stringify(styles.body)), 'pane and drawer use the same CSS');
+  assert.equal((html + script).includes(localBase), false);
+  assert.equal((html + script).includes('private-aux-token'), false);
+  for (const code of Object.values(wallScripts)) {
+    assert.doesNotThrow(() => new Function(code));
+    assert.equal(/\.innerHTML\s*=|\beval\s*\(/.test(code), false);
+    assert.ok(code.includes('function createWallView('));
+  }
 });
 
-test('aux pane inline filters handle search, facets, time, size, previewable, sort, and reset ordering', () => {
-  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
-  const scriptMatch = mainSrc.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch);
-  const code = scriptMatch[1].replace('${cfg}', '{}').replace(/\\\\/g, '\\');
-  const fnStart = code.indexOf('function folderLabel(');
-  const fnEnd = code.indexOf('function kindLabel(', fnStart);
-  const s = code.indexOf('function parseSearchQuery(');
-  const e = code.indexOf('function updateFilterChrome(');
-  const editStart = code.indexOf('function isEditableTarget(');
-  const editEnd = code.indexOf("document.addEventListener('keydown'", editStart);
-  assert.ok(fnStart > 0 && fnEnd > fnStart && s > 0 && e > s && editStart > 0 && editEnd > editStart);
+for (const [surface, script] of Object.entries(wallScripts)) {
+  test(surface + ' handles search, facets, time, size, previewable, sorting and reset ordering', () => {
+    const now = Date.now();
+    const sampleItems = [
+      { id: '1', name: 'authService.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/authService.ts', previewable: true, size: 4096, mtimeMs: now - 3600000, sortTimeMs: now - 3600000 },
+      { id: '2', name: 'auth.test.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src/auth', relPath: '', displayPath: 'C:/repo/src/auth/auth.test.ts', previewable: true, size: 20480, mtimeMs: now - 2 * 86400000, sortTimeMs: now - 2 * 86400000 },
+      { id: '3', name: 'shot-2.png', ext: 'PNG', kind: 'image', source: 'upload', folderHint: '.user_uploaded', relPath: '.user_uploaded/shot-2.png', displayPath: 'C:/brain/c1/.user_uploaded/shot-2.png', previewable: false, size: 2 * 1048576, mtimeMs: now - 10 * 86400000, sortTimeMs: now - 10 * 86400000 },
+      { id: '4', name: 'app.apk', ext: 'APK', kind: 'package', source: 'artifact', folderHint: '会话根目录', relPath: 'app.apk', displayPath: 'C:/brain/c1/app.apk', previewable: false, size: 15 * 1048576, mtimeMs: now - 40 * 86400000, sortTimeMs: now - 40 * 86400000 },
+      { id: '5', name: 'shot-10.png', ext: 'PNG', kind: 'image', source: 'scratch', folderHint: 'scratch', relPath: 'scratch/shot-10.png', displayPath: 'C:/brain/c1/scratch/shot-10.png', previewable: false, size: 51200, mtimeMs: now - 1800000, sortTimeMs: now - 1800000 }
+    ];
 
-  const now = Date.now();
-  const ctx = {
-    curLang: 'en',
-    tr: k => (k === 'convRoot' ? 'Conv root' : k),
-    curItems: [
-      { id: '1', name: 'a.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src', relPath: '', displayPath: 'C:/p/src/a.ts', previewable: true, size: 2048, mtimeMs: now - 1000, sortTimeMs: now - 1000 },
-      { id: '2', name: 'a.test.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: '.../src', relPath: '', displayPath: 'C:/p/src/a.test.ts', previewable: true, size: 50000, mtimeMs: now - 10 * 86400000, sortTimeMs: now - 10 * 86400000 },
-      { id: '3', name: 'root.apk', ext: 'APK', kind: 'package', source: 'artifact', folderHint: '会话根目录', relPath: 'root.apk', displayPath: 'C:/b/root.apk', previewable: false, size: 2 * 1048576, mtimeMs: now - 2000, sortTimeMs: now - 2000 }
-    ],
-    curSearch: 'p/src -test *.ts',
-    curSource: 'all', curFilter: 'all', curExt: 'all', curFolder: 'all', curTime: 'all', curSize: 'all', previewOnly: false, sortMode: 'time_desc',
-    Date, Number, String
-  };
-  vm.createContext(ctx);
-  vm.runInContext(code.slice(fnStart, fnEnd) + '\n' + code.slice(s, e) + '\n' + code.slice(editStart, editEnd), ctx);
+    // Extract pure helper block from generated script to exercise real logic without full browser DOM
+    const startIdx = script.indexOf('function parseSearchQuery(');
+    const endIdx = script.indexOf('function flipSortDirection(');
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'filter helpers not found');
+    const helperCode = script.slice(startIdx, endIdx);
 
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1']);
-  ctx.curSearch = 'conv root';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3']);
-  ctx.curSearch = '';
-  ctx.curSize = '10k_1m';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['2']);
-  ctx.curSize = '1m_10m';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3']);
-  ctx.curSize = 'all';
-  ctx.curTime = '7d';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1', '3']);
-  ctx.curTime = 'all';
-  ctx.previewOnly = true;
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['1', '2']);
-  ctx.previewOnly = false;
-  ctx.sortMode = 'name_asc';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['2', '1', '3']);
-  ctx.sortMode = 'size_desc';
-  assert.deepEqual(Array.from(ctx.getFiltered(), x => x.id), ['3', '2', '1']);
-  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
-  assert.equal(ctx.isEditableTarget({ tagName: 'DIV', closest: () => null }), false);
+    const ctx = {
+      state: {
+        items: sampleItems,
+        lang: 'zh',
+        search: '',
+        filter: 'all',
+        sourceFilter: 'all',
+        extFilter: 'all',
+        folderFilter: 'all',
+        timeFilter: 'all',
+        sizeFilter: 'all',
+        previewOnly: false,
+        sortMode: 'time_desc'
+      },
+      tr: k => (k === 'convRoot' ? 'Conv root' : k),
+      Date,
+      Number,
+      String
+    };
+    vm.createContext(ctx);
+    vm.runInContext(helperCode, ctx);
 
-  const updBody = code.slice(e, e + 420);
-  assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
-});
+    // Default time_desc
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2', '3', '4']);
+    // Multi-term AND + exclude + path match
+    ctx.state.search = 'repo/src/auth -test *.ts';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1']);
+    // Reset search, test size & time
+    ctx.state.search = '';
+    ctx.state.sizeFilter = '10k_1m';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '2']);
+    ctx.state.sizeFilter = 'gt10m';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
+    ctx.state.sizeFilter = 'all';
+    ctx.state.timeFilter = '24h';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1']);
+    ctx.state.timeFilter = '7d';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5', '1', '2']);
+    ctx.state.timeFilter = 'all';
+    // Facet ext + folder + previewOnly
+    ctx.state.extFilter = 'PNG';
+    ctx.state.folderFilter = 'scratch';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['5']);
+    ctx.state.extFilter = 'all';
+    ctx.state.folderFilter = 'all';
+    ctx.state.previewOnly = true;
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['1', '2']);
+    ctx.state.previewOnly = false;
+    // Numeric-aware name sort and size sort
+    ctx.state.filter = 'image';
+    ctx.state.sortMode = 'name_asc';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.name), ['shot-2.png', 'shot-10.png']);
+    ctx.state.filter = 'all';
+    ctx.state.sortMode = 'size_desc';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4', '3', '5', '2', '1']);
+    assert.equal(ctx.activeFilterCount(true, true), 0);
+    ctx.state.extFilter = 'TS';
+    ctx.state.search = 'auth';
+    assert.equal(ctx.activeFilterCount(true, true), 2);
+    assert.equal(ctx.activeFilterCount(false, false), 1);
+    // English folder label localization and search matching for conv root
+    ctx.state.lang = 'en';
+    assert.equal(ctx.folderLabel('会话根目录'), 'Conv root');
+    assert.equal(ctx.folderLabel('scratch'), 'scratch');
+    ctx.state.extFilter = 'all';
+    ctx.state.search = 'conv root';
+    assert.deepEqual(Array.from(ctx.filteredItems(), x => x.id), ['4']);
+    ctx.state.search = '';
 
-test('modal openers enforce mutual exclusion in floating drawer and aux pane', () => {
-  const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '1.2.3' });
-  const mediaStart = script.indexOf('function openMediaModal(item)');
-  const mediaHead = script.slice(mediaStart, mediaStart + 180);
-  assert.ok(mediaHead.includes('closeLightbox();') && mediaHead.includes('closePreview();'));
-  const pvStart = script.indexOf('async function openCodePreview(item)');
-  const pvHead = script.slice(pvStart, pvStart + 180);
-  assert.ok(pvHead.includes('closeLightbox();') && pvHead.includes('closeMedia();'));
-  const lbStart = script.indexOf('function openLightbox(item)');
-  const lbHead = script.slice(lbStart, lbStart + 260);
-  assert.ok(lbHead.includes('closePreview();') && lbHead.includes('closeMedia();'));
+    // Regression: dynamic media/other auto-reset runs before shownCount in updateFilterChrome
+    const updStart = script.indexOf('function updateFilterChrome()');
+    const updBody = script.slice(updStart, updStart + 500);
+    assert.ok(updBody.indexOf('hasMediaAny') > 0 && updBody.indexOf('hasMediaAny') < updBody.indexOf('shownCount'));
 
-  const mainSrc = readFileSync(new URL('../sidecars/chat_images/main.mjs', import.meta.url), 'utf8');
-  assert.ok(mainSrc.includes('function openMediaModal(item) {\n  closeModals();') || mainSrc.includes('function openMediaModal(item) {\r\n  closeModals();'));
-  assert.ok(mainSrc.includes('async function openPreview(item) {\n  closeModals();') || mainSrc.includes('async function openPreview(item) {\r\n  closeModals();'));
-});
+    // Regression: isEditableTarget ignores contenteditable editors and descendants
+    const editStart = script.indexOf('function isEditableTarget(');
+    const editEnd = script.indexOf('const onKeyDown =', editStart);
+    assert.ok(editStart > 0 && editEnd > editStart);
+    vm.runInContext(script.slice(editStart, editEnd), ctx);
+    assert.equal(ctx.isEditableTarget({ tagName: 'INPUT' }), true);
+    assert.equal(ctx.isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
+    assert.equal(ctx.isEditableTarget({ tagName: 'SPAN', closest: sel => (sel === '[contenteditable="true"]' ? {} : null) }), true);
+    assert.equal(ctx.isEditableTarget({ tagName: 'BUTTON', isContentEditable: false, closest: () => null }), false);
+  });
+
+  test(surface + ' enforces modal mutual exclusion', () => {
+    const mediaStart = script.indexOf('function openMediaModal(item)');
+    const mediaHead = script.slice(mediaStart, mediaStart + 180);
+    assert.ok(mediaHead.includes('closeLightbox();') && mediaHead.includes('closePreview();'));
+    const pvStart = script.indexOf('async function openCodePreview(item)');
+    const pvHead = script.slice(pvStart, pvStart + 180);
+    assert.ok(pvHead.includes('closeLightbox();') && pvHead.includes('closeMedia();'));
+    const lbStart = script.indexOf('function openLightbox(item)');
+    const lbHead = script.slice(lbStart, lbStart + 260);
+    assert.ok(lbHead.includes('closePreview();') && lbHead.includes('closeMedia();'));
+  });
+}
 
 test('scanTextForLinks rejects URL scheme tails and extracts valid Windows/POSIX paths', () => {
   const found = [];
@@ -446,6 +419,24 @@ test('/api/file serves HTTP Range 206/416, MIME types, sandbox headers, and enfo
     // Auth & origin checks
     assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=wrong`)).status, 401);
     assert.equal((await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`, { headers: { Origin: 'https://evil.example' } })).status, 403);
+
+    // Exercise the same file authorization and range handling via the SDK.
+    const { routes, key } = auxRoutes(base, token);
+    const file = routes.get('GET /api/file');
+    const params = { cid, rel: 'demo.mp4', wallKey: key };
+    assert.equal((await file({ ...params, wallKey: '' })).status, 401);
+    assert.equal((await file({ ...params, rel: '../demo.mp4' })).status, 404);
+    const part = await file(params, { headers: { range: 'bytes=10-' } });
+    assert.equal(part.status, 206);
+    assert.equal(part.contentType, 'video/mp4');
+    assert.equal(part.headers['Content-Range'], 'bytes 10-35/36');
+    assert.match(part.headers['Content-Security-Policy'], /sandbox/);
+    assert.deepEqual(part.body, mp4Bytes.subarray(10));
+    assert.equal((await file(params, { headers: { range: 'bytes=999-' } })).status, 416);
+    const conversations = await routes.get('GET /api/conversations')({ wallKey: key });
+    assert.equal(JSON.parse(conversations.body).conversations[0].cid, cid);
+    const listing = await routes.get('GET /api/resources')({ wallKey: key, cid });
+    assert.ok(JSON.parse(listing.body).items.some(item => item.name === 'demo.mp4'));
 
     // Full 200 read with security headers
     const r200 = await fetch(`${base}/api/file?cid=${cid}&rel=demo.mp4&token=${token}`);
