@@ -82,6 +82,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.4**（2026-12-23）
+  - 提取共享前端逻辑至 `sidecars/chat_images/lib/shared-ui.mjs`：统一顶栏悬浮抽屉与 Aux 侧栏的 `SHARED_I18N`、格式化、搜索/筛选/排序/分面统计、高亮、焦点判定与本地存储读取函数，通过 `buildSharedUiScript()` 以 `.toString()` 注入两端脚本，消除双端重复代码。
+  - 拆分 Aux 侧栏 HTML 视图至 `sidecars/chat_images/lib/aux-html.mjs`：内联脚本收口至 IIFE，并复用 `updateFilterChrome()` 返回的 `{ hasMediaAny, hasOtherAny }`，将 `main.mjs` 由 1208 行精简至 343 行、`ui-inject.mjs` 由 1817 行精简至 1453 行。
+  - 版本号单一来源收敛：`PLUGIN_VERSION` 直接读取 `plugin.json`，移除 `cdp.mjs`、`ui-inject.mjs`、`main.mjs` 与单测中的硬编码版本号，并补充版本一致性回归测试。
 - **v1.2.3**（2026-12-19）
   - 弹窗互斥关闭：悬浮抽屉中 `openMediaModal`、`openCodePreview` 与 `openLightbox` 入口互调关闭其余弹窗，Aux 侧栏切换弹窗时同步停止并释放音视频播放资源。
   - 收紧 Windows 盘符提取边界：`scanTextForLinks` 增加左边界负向断言与 `://` 排除，前置避免将 `https://...` 等 URL 误截为 `s://...`，并导出供单测验证。
@@ -134,6 +138,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.4** (2026-12-23)
+  - Extracted shared UI logic into `sidecars/chat_images/lib/shared-ui.mjs`: unified `SHARED_I18N`, formatting, search/filter/sort/facet helpers, text highlighting, editable-focus checks, and storage helpers between the top drawer and Aux Pane via `buildSharedUiScript()`.
+  - Split the Aux Pane HTML renderer into `sidecars/chat_images/lib/aux-html.mjs` with an IIFE-wrapped inline script and reused `{ hasMediaAny, hasOtherAny }` from `updateFilterChrome()`, shrinking `main.mjs` (1208 to 343 lines) and `ui-inject.mjs` (1817 to 1453 lines).
+  - Single source of truth for version: `PLUGIN_VERSION` reads directly from `plugin.json`, removing hardcoded version strings across `cdp.mjs`, `ui-inject.mjs`, `main.mjs`, and tests, with a regression test enforcing parity.
 - **v1.2.3** (2026-12-19)
   - Modal mutual exclusion: `openMediaModal`, `openCodePreview`, and `openLightbox` in the floating drawer now close sibling modals before opening; Aux Pane resets modal state and pauses/unloads media elements when switching views.
   - Tightened Windows drive-path boundary in `scanTextForLinks`: added left-boundary negative lookbehind and `://` exclusion to avoid matching URL tails like `s://...`, and exported the helper for direct testing.

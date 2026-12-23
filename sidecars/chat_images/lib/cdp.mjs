@@ -3,6 +3,7 @@ import http from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildInjectScript } from './ui-inject.mjs';
+import { PLUGIN_VERSION } from './shared-ui.mjs';
 
 export function resolveDevToolsPortFile(env = process.env, home = homedir(), platform = process.platform) {
   if (env.AGY_DEVTOOLS_PORT_FILE) return env.AGY_DEVTOOLS_PORT_FILE;
@@ -86,7 +87,7 @@ export function isChatTargetUrl(url) {
   return /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(url || ''));
 }
 
-export function createCdpInjector({ apiBase, token, version = '1.2.3' }) {
+export function createCdpInjector({ apiBase, token, version = PLUGIN_VERSION }) {
   let timer = null;
   let running = false;
   let inFlight = false;
