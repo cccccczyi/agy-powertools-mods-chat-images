@@ -1,11 +1,88 @@
-export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
+import {
+  buildSharedUiScript,
+  FILTERS_OPEN_KEY,
+  LANG_STORAGE_KEY,
+  mergeI18n,
+  PLUGIN_VERSION
+} from './shared-ui.mjs';
+
+const DRAWER_I18N = mergeI18n({
+  zh: {
+    drawerTitle: '当前会话文件墙',
+    btnTip: '当前会话文件墙 (Alt+I)',
+    close: '关闭',
+    srcDom: '页面',
+    noCid: '当前未进入具体会话页面，打开任意历史会话后即可查看该会话全部资源。',
+    loading: '正在加载当前会话文件…',
+    empty: '暂无匹配的图片、安装包或代码文件。',
+    actJump: '定位',
+    actJumpTip: '定位到对话中的对应位置',
+    actView: '查看',
+    actViewTip: '预览代码或文本内容',
+    actPlay: '播放',
+    actPlayTip: '站内播放音视频',
+    actPath: '路径',
+    actPathTip: '复制文件完整路径',
+    actFolder: '文件夹',
+    actFolderTip: '在文件管理器中打开',
+    jumpMissing: '该历史项当前未渲染在页面 DOM 中，可直接预览或点「文件夹」。',
+    revealFail: '打开文件夹失败，请确认 sidecar 服务运行正常。',
+    copiedText: '已复制源码内容',
+    lbJump: '定位消息',
+    lbFolder: '打开位置',
+    lbClose: '关闭 (Esc)',
+    pvLoading: '正在加载文件内容…',
+    pvBinary: '检测到二进制内容，无法以纯文本预览，可点击「打开位置」查看原文件。',
+    pvReadFail: '读取失败',
+    pvLoadFail: '加载失败',
+    pvTruncated: '\n\n... [仅预览前 256 KB，UTF-8 安全边界截断]',
+    langSwitch: 'EN'
+  },
+  en: {
+    drawerTitle: 'Chat File Wall',
+    btnTip: 'Chat File Wall (Alt+I)',
+    close: 'Close',
+    srcDom: 'Page',
+    noCid: 'Open any conversation to inspect all of its images, installers, code, and docs.',
+    loading: 'Scanning conversation resources…',
+    empty: 'No matching images, packages, or source files.',
+    actJump: 'Jump',
+    actJumpTip: 'Scroll to message in conversation',
+    actView: 'View',
+    actViewTip: 'Preview source or text',
+    actPlay: 'Play',
+    actPlayTip: 'Play audio/video',
+    actPath: 'Path',
+    actPathTip: 'Copy full file path',
+    actFolder: 'Folder',
+    actFolderTip: 'Reveal in file manager',
+    jumpMissing: 'This historical item is not currently mounted in the DOM. Preview it or click "Folder".',
+    revealFail: 'Failed to open folder; ensure the sidecar service is running.',
+    copiedText: 'Source content copied',
+    lbJump: 'Locate',
+    lbFolder: 'Folder',
+    lbClose: 'Close (Esc)',
+    pvLoading: 'Loading file preview…',
+    pvBinary: 'Binary content detected; cannot preview as plain text. Click "Folder" to open locally.',
+    pvReadFail: 'Failed to read file',
+    pvLoadFail: 'Failed to load preview',
+    pvTruncated: '\n\n... [Preview capped at first 256 KB]',
+    langSwitch: '中'
+  }
+});
+
+export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) {
   const cfg = JSON.stringify({ apiBase, token, version });
+  const i18nJson = JSON.stringify(DRAWER_I18N);
+  const sharedScript = buildSharedUiScript();
   return `(() => {
   const CFG = ${cfg};
   const EXT_ID = 'agy-powertools-mods-chat-images';
   const STATE_KEY = '__ptmodChatImagesState';
-  const LANG_STORAGE_KEY = 'ptmod-ci-lang';
-  const FILTERS_OPEN_KEY = 'ptmod-ci-filters-open';
+  const LANG_STORAGE_KEY = ${JSON.stringify(LANG_STORAGE_KEY)};
+  const FILTERS_OPEN_KEY = ${JSON.stringify(FILTERS_OPEN_KEY)};
+  const I18N = ${i18nJson};
+  ${sharedScript}
   const prev = window[STATE_KEY];
   if (prev && prev.apiBase === CFG.apiBase && prev.token === CFG.token && prev.version === CFG.version && prev.active) {
     if (typeof prev.ensureMounted === 'function') prev.ensureMounted();
@@ -15,214 +92,12 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     try { prev.cleanup(); } catch {}
   }
 
-  function detectInitialLang() {
-    try {
-      const saved = localStorage.getItem(LANG_STORAGE_KEY);
-      if (saved === 'zh' || saved === 'en') return saved;
-    } catch {}
-    return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  }
-
-  function detectInitialFiltersOpen() {
-    try {
-      const saved = localStorage.getItem(FILTERS_OPEN_KEY);
-      if (saved === '0') return false;
-      if (saved === '1') return true;
-    } catch {}
-    return true;
-  }
-
-  const I18N = {
-    zh: {
-      drawerTitle: '当前会话文件墙',
-      btnTip: '当前会话文件墙 (Alt+I)',
-      sortTimeDesc: '最新在前',
-      sortTimeAsc: '最早在前',
-      sortNameAsc: '名称 A-Z',
-      sortNameDesc: '名称 Z-A',
-      sortSizeDesc: '体积大-小',
-      sortSizeAsc: '体积小-大',
-      sortTip: '点击切换当前排序方向',
-      refresh: '刷新',
-      close: '关闭',
-      searchPh: '搜索名称/路径/扩展名，支持空格与 -排除…',
-      filterBtn: '筛选',
-      filterCollapse: '收起',
-      filterTip: '展开或收起多维筛选条件',
-      resetFilters: '重置',
-      resetAllBtn: '重置筛选',
-      srcAll: '全部来源',
-      srcUpload: '上传',
-      srcArtifact: '产物',
-      srcScratch: '临时',
-      srcRef: '引用',
-      srcDom: '页面',
-      extAll: '全部格式',
-      folderAll: '全部目录',
-      convRoot: '会话根目录',
-      timeAll: '全部时间',
-      timeToday: '今天',
-      time24h: '近 24 小时',
-      time7d: '近 7 天',
-      time30d: '近 30 天',
-      sizeAll: '全部大小',
-      sizeLt10k: '< 10 KB',
-      size10k1m: '10 KB - 1 MB',
-      size1m10m: '1 - 10 MB',
-      sizeGt10m: '>= 10 MB',
-      previewOnly: '仅可预览',
-      statFiltered: '匹配 {shown} / {total}',
-      statTotal: '共 {total} 项',
-      chipKind: '类型',
-      chipSrc: '来源',
-      chipExt: '格式',
-      chipFolder: '目录',
-      chipTime: '时间',
-      chipSize: '大小',
-      chipSearch: '搜索',
-      chipRemoveTip: '移除此筛选',
-      tabAll: '全部',
-      tabImage: '图片',
-      tabMedia: '媒体',
-      tabPackage: '安装包',
-      tabCode: '代码',
-      tabDoc: '文档',
-      tabOther: '其他',
-      noCid: '当前未进入具体会话页面，打开任意历史会话后即可查看该会话全部资源。',
-      loading: '正在加载当前会话文件…',
-      empty: '暂无匹配的图片、安装包或代码文件。',
-      emptyFiltered: '当前筛选条件下无匹配文件。',
-      actJump: '定位',
-      actJumpTip: '定位到对话中的对应位置',
-      actView: '查看',
-      actViewTip: '预览代码或文本内容',
-      actPlay: '播放',
-      actPlayTip: '站内播放音视频',
-      actPath: '路径',
-      actPathTip: '复制文件完整路径',
-      actFolder: '文件夹',
-      actFolderTip: '在文件管理器中打开',
-      jumpMissing: '该历史项当前未渲染在页面 DOM 中，可直接预览或点「文件夹」。',
-      revealFail: '打开文件夹失败，请确认 sidecar 服务运行正常。',
-      copiedText: '已复制源码内容',
-      copiedPath: '已复制文件路径',
-      copyFail: '复制失败',
-      lbPrev: '上一张',
-      lbNext: '下一张',
-      lbJump: '定位消息',
-      lbFolder: '打开位置',
-      lbClose: '关闭 (Esc)',
-      pvLoading: '正在加载文件内容…',
-      pvBinary: '检测到二进制内容，无法以纯文本预览，可点击「打开位置」查看原文件。',
-      pvReadFail: '读取失败',
-      pvLoadFail: '加载失败',
-      pvTruncated: '\\n\\n... [仅预览前 256 KB，UTF-8 安全边界截断]',
-      pvFilterPh: '在文件内检索关键字…',
-      pvMatches: '{n} 处匹配',
-      pvNoMatch: '无匹配行',
-      pvCopyBody: '复制内容',
-      pvCopyPath: '复制路径',
-      langSwitch: 'EN'
-    },
-    en: {
-      drawerTitle: 'Chat File Wall',
-      btnTip: 'Chat File Wall (Alt+I)',
-      sortTimeDesc: 'Newest',
-      sortTimeAsc: 'Oldest',
-      sortNameAsc: 'Name A-Z',
-      sortNameDesc: 'Name Z-A',
-      sortSizeDesc: 'Largest',
-      sortSizeAsc: 'Smallest',
-      sortTip: 'Click to flip sort direction',
-      refresh: 'Refresh',
-      close: 'Close',
-      searchPh: 'Search name/path/ext (space=AND, -exclude)…',
-      filterBtn: 'Filters',
-      filterCollapse: 'Hide',
-      filterTip: 'Toggle multi-criteria filters',
-      resetFilters: 'Reset',
-      resetAllBtn: 'Reset filters',
-      srcAll: 'All sources',
-      srcUpload: 'Upload',
-      srcArtifact: 'Artifact',
-      srcScratch: 'Scratch',
-      srcRef: 'Ref',
-      srcDom: 'Page',
-      extAll: 'All types',
-      folderAll: 'All folders',
-      convRoot: 'Conv root',
-      timeAll: 'Any time',
-      timeToday: 'Today',
-      time24h: 'Last 24h',
-      time7d: 'Last 7d',
-      time30d: 'Last 30d',
-      sizeAll: 'Any size',
-      sizeLt10k: '< 10 KB',
-      size10k1m: '10 KB - 1 MB',
-      size1m10m: '1 - 10 MB',
-      sizeGt10m: '>= 10 MB',
-      previewOnly: 'Previewable',
-      statFiltered: '{shown} / {total}',
-      statTotal: '{total} items',
-      chipKind: 'Kind',
-      chipSrc: 'Source',
-      chipExt: 'Ext',
-      chipFolder: 'Folder',
-      chipTime: 'Time',
-      chipSize: 'Size',
-      chipSearch: 'Query',
-      chipRemoveTip: 'Remove filter',
-      tabAll: 'All',
-      tabImage: 'Images',
-      tabMedia: 'Media',
-      tabPackage: 'Packages',
-      tabCode: 'Code',
-      tabDoc: 'Docs',
-      tabOther: 'Other',
-      noCid: 'Open any conversation to inspect all of its images, installers, code, and docs.',
-      loading: 'Scanning conversation resources…',
-      empty: 'No matching images, packages, or source files.',
-      emptyFiltered: 'No files match the active filters.',
-      actJump: 'Jump',
-      actJumpTip: 'Scroll to message in conversation',
-      actView: 'View',
-      actViewTip: 'Preview source or text',
-      actPlay: 'Play',
-      actPlayTip: 'Play audio/video',
-      actPath: 'Path',
-      actPathTip: 'Copy full file path',
-      actFolder: 'Folder',
-      actFolderTip: 'Reveal in file manager',
-      jumpMissing: 'This historical item is not currently mounted in the DOM. Preview it or click "Folder".',
-      revealFail: 'Failed to open folder; ensure the sidecar service is running.',
-      copiedText: 'Source content copied',
-      copiedPath: 'File path copied',
-      copyFail: 'Copy failed',
-      lbPrev: 'Prev',
-      lbNext: 'Next',
-      lbJump: 'Locate',
-      lbFolder: 'Folder',
-      lbClose: 'Close (Esc)',
-      pvLoading: 'Loading file preview…',
-      pvBinary: 'Binary content detected; cannot preview as plain text. Click "Folder" to open locally.',
-      pvReadFail: 'Failed to read file',
-      pvLoadFail: 'Failed to load preview',
-      pvTruncated: '\\n\\n... [Preview capped at first 256 KB]',
-      pvFilterPh: 'Filter or find inside file…',
-      pvMatches: '{n} match(es)',
-      pvNoMatch: 'No matching lines',
-      pvCopyBody: 'Copy Text',
-      pvCopyPath: 'Copy Path',
-      langSwitch: '中'
-    }
-  };
-
   const state = {
     active: true,
     apiBase: CFG.apiBase,
     token: CFG.token,
     version: CFG.version,
-    lang: detectInitialLang(),
+    lang: readLangStorage(LANG_STORAGE_KEY),
     cid: '',
     items: [],
     itemsSig: '',
@@ -235,7 +110,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     previewOnly: false,
     search: '',
     sortMode: 'time_desc',
-    filtersOpen: detectInitialFiltersOpen(),
+    filtersOpen: readBoolStorage(FILTERS_OPEN_KEY, true),
     drawerOpen: false,
     lightboxIdx: -1,
     zoomed: false,
@@ -252,14 +127,11 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
   window[STATE_KEY] = state;
 
   function tr(key, vars) {
-    const dict = I18N[state.lang] || I18N.zh;
-    let s = dict[key] || I18N.zh[key] || key;
-    if (vars) {
-      for (const [k, v] of Object.entries(vars)) {
-        s = s.replace('{' + k + '}', String(v));
-      }
-    }
-    return s;
+    return translateKey(I18N, state.lang, key, vars);
+  }
+
+  function curFolderLabel(raw) {
+    return folderLabel(raw, state.lang, tr('convRoot'));
   }
 
   function detectThemeMode() {
@@ -287,23 +159,6 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
   function getCid() {
     const m = String(location.pathname || '').match(/\\/c\\/([a-zA-Z0-9_-]+)/);
     return m ? m[1] : '';
-  }
-
-  function fmtSize(bytes) {
-    const n = Number(bytes || 0);
-    if (!n) return '';
-    if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    return (n / (1024 * 1024)).toFixed(2) + ' MB';
-  }
-
-  function fmtTime(ms) {
-    if (!ms) return '';
-    try {
-      const d = new Date(ms);
-      const pad = v => String(v).padStart(2, '0');
-      return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
-    } catch { return ''; }
   }
 
   function normPath(p) {
@@ -660,153 +515,12 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     }
   }
 
-  function parseSearchQuery(raw) {
-    const tokens = String(raw || '').trim().toLowerCase().split(/\\s+/).filter(Boolean);
-    const inc = [];
-    const exc = [];
-    for (const t of tokens) {
-      if (t.length > 1 && t.startsWith('-')) {
-        const val = t.slice(1);
-        exc.push(val.startsWith('*.') && val.length > 2 ? val.slice(1) : val);
-      } else {
-        inc.push(t.startsWith('*.') && t.length > 2 ? t.slice(1) : t);
-      }
-    }
-    return { inc, exc };
-  }
-
-  function itemMatchesSearch(item, parsed) {
-    if (!parsed.inc.length && !parsed.exc.length) return true;
-    const hay = [
-      item.name || '',
-      item.ext || '',
-      item.folderHint || '',
-      folderLabel(item.folderHint || ''),
-      item.relPath || '',
-      item.displayPath || ''
-    ].join('\\n').toLowerCase();
-    for (const t of parsed.inc) {
-      if (!hay.includes(t)) return false;
-    }
-    for (const t of parsed.exc) {
-      if (hay.includes(t)) return false;
-    }
-    return true;
-  }
-
-  function itemMatchesTime(item, timeFilter, nowMs, todayStartMs) {
-    if (!timeFilter || timeFilter === 'all') return true;
-    const ts = Number(item.sortTimeMs || item.mtimeMs || 0);
-    if (!ts) return false;
-    if (timeFilter === 'today') return ts >= todayStartMs;
-    if (timeFilter === '24h') return ts >= nowMs - 86400000;
-    if (timeFilter === '7d') return ts >= nowMs - 7 * 86400000;
-    if (timeFilter === '30d') return ts >= nowMs - 30 * 86400000;
-    return true;
-  }
-
-  function itemMatchesSize(item, sizeFilter) {
-    if (!sizeFilter || sizeFilter === 'all') return true;
-    if (item.source === 'dom') return false;
-    const sz = Number(item.size || 0);
-    if (sizeFilter === 'lt10k') return sz < 10240;
-    if (sizeFilter === '10k_1m') return sz >= 10240 && sz < 1048576;
-    if (sizeFilter === '1m_10m') return sz >= 1048576 && sz < 10485760;
-    if (sizeFilter === 'gt10m') return sz >= 10485760;
-    return true;
-  }
-
   function filterItems(skipKey = '') {
-    const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(state.search);
-    const nowMs = Date.now();
-    const d = new Date(nowMs);
-    d.setHours(0, 0, 0, 0);
-    const todayStartMs = d.getTime();
-    return state.items.filter(item => {
-      if (skipKey !== 'source' && state.sourceFilter !== 'all' && item.source !== state.sourceFilter) return false;
-      if (skipKey !== 'kind' && state.filter !== 'all' && item.kind !== state.filter) return false;
-      if (skipKey !== 'ext' && state.extFilter !== 'all' && String(item.ext || '') !== state.extFilter) return false;
-      if (skipKey !== 'folder' && state.folderFilter !== 'all' && String(item.folderHint || '') !== state.folderFilter) return false;
-      if (skipKey !== 'time' && !itemMatchesTime(item, state.timeFilter, nowMs, todayStartMs)) return false;
-      if (skipKey !== 'size' && !itemMatchesSize(item, state.sizeFilter)) return false;
-      if (skipKey !== 'preview' && state.previewOnly && !item.previewable) return false;
-      if (!itemMatchesSearch(item, parsed)) return false;
-      return true;
-    });
-  }
-
-  function sortItemsList(list) {
-    const mode = state.sortMode || 'time_desc';
-    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
-    const byTime = (a, b) => (Number(a.sortTimeMs || a.mtimeMs || 0) - Number(b.sortTimeMs || b.mtimeMs || 0)) || ((a.refSeq || 0) - (b.refSeq || 0));
-    const out = [...list];
-    out.sort((a, b) => {
-      if (mode === 'time_asc') return byTime(a, b) || byName(a, b);
-      if (mode === 'name_asc') return byName(a, b) || byTime(b, a);
-      if (mode === 'name_desc') return byName(b, a) || byTime(b, a);
-      if (mode === 'size_desc') return (Number(b.size || 0) - Number(a.size || 0)) || byName(a, b);
-      if (mode === 'size_asc') return (Number(a.size || 0) - Number(b.size || 0)) || byName(a, b);
-      return byTime(b, a) || byName(a, b);
-    });
-    return out;
+    return filterItemsList(state.items, state, skipKey, tr('convRoot'));
   }
 
   function filteredItems() {
-    return sortItemsList(filterItems(''));
-  }
-
-  function activeFilterCount(includeSearch = true, includeKind = true) {
-    let n = 0;
-    if (includeKind && state.filter !== 'all') n += 1;
-    if (state.sourceFilter !== 'all') n += 1;
-    if (state.extFilter !== 'all') n += 1;
-    if (state.folderFilter !== 'all') n += 1;
-    if (state.timeFilter !== 'all') n += 1;
-    if (state.sizeFilter !== 'all') n += 1;
-    if (state.previewOnly) n += 1;
-    if (includeSearch && state.search.trim()) n += 1;
-    return n;
-  }
-
-  function sortLabel(mode) {
-    if (mode === 'time_asc') return tr('sortTimeAsc');
-    if (mode === 'name_asc') return tr('sortNameAsc');
-    if (mode === 'name_desc') return tr('sortNameDesc');
-    if (mode === 'size_desc') return tr('sortSizeDesc');
-    if (mode === 'size_asc') return tr('sortSizeAsc');
-    return tr('sortTimeDesc');
-  }
-
-  function timeLabel(v) {
-    if (v === 'today') return tr('timeToday');
-    if (v === '24h') return tr('time24h');
-    if (v === '7d') return tr('time7d');
-    if (v === '30d') return tr('time30d');
-    return tr('timeAll');
-  }
-
-  function sizeLabel(v) {
-    if (v === 'lt10k') return tr('sizeLt10k');
-    if (v === '10k_1m') return tr('size10k1m');
-    if (v === '1m_10m') return tr('size1m10m');
-    if (v === 'gt10m') return tr('sizeGt10m');
-    return tr('sizeAll');
-  }
-
-  function kindLabel(k) {
-    if (k === 'image') return tr('tabImage');
-    if (k === 'media') return tr('tabMedia');
-    if (k === 'package') return tr('tabPackage');
-    if (k === 'code') return tr('tabCode');
-    if (k === 'doc') return tr('tabDoc');
-    if (k === 'other') return tr('tabOther');
-    return tr('tabAll');
-  }
-
-  function folderLabel(raw) {
-    if (!raw) return '';
-    if (raw === '会话根目录' && state.lang === 'en') return tr('convRoot');
-    return raw;
+    return sortItemsList(filterItems(''), state.sortMode);
   }
 
   function resetAllFilters() {
@@ -825,15 +539,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
   }
 
   function flipSortDirection() {
-    const map = {
-      time_desc: 'time_asc',
-      time_asc: 'time_desc',
-      name_asc: 'name_desc',
-      name_desc: 'name_asc',
-      size_desc: 'size_asc',
-      size_asc: 'size_desc'
-    };
-    state.sortMode = map[state.sortMode] || 'time_desc';
+    state.sortMode = flipSortMode(state.sortMode);
     updateFilterChrome();
     renderBodyOnly();
   }
@@ -906,31 +612,6 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     md.appendChild(bar);
   }
 
-  function appendHighlightedText(parent, lineText, queryLow) {
-    if (!queryLow) {
-      parent.appendChild(document.createTextNode(lineText));
-      return 0;
-    }
-    const low = lineText.toLowerCase();
-    let pos = 0;
-    let hits = 0;
-    while (pos < lineText.length) {
-      const idx = low.indexOf(queryLow, pos);
-      if (idx < 0) {
-        parent.appendChild(document.createTextNode(lineText.slice(pos)));
-        break;
-      }
-      if (idx > pos) parent.appendChild(document.createTextNode(lineText.slice(pos, idx)));
-      const mark = document.createElement('mark');
-      mark.className = 'ptmod-ci-mark';
-      mark.textContent = lineText.slice(idx, idx + queryLow.length);
-      parent.appendChild(mark);
-      hits += 1;
-      pos = idx + queryLow.length;
-    }
-    return hits;
-  }
-
   function renderPreviewText(scrollEl, statEl, rawText, query) {
     scrollEl.replaceChildren();
     const q = String(query || '').trim().toLowerCase();
@@ -961,7 +642,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
       ln.textContent = String(i + 1);
       const lt = document.createElement('span');
       lt.className = 'ptmod-ci-pv-lt';
-      matchCount += appendHighlightedText(lt, line || ' ', q);
+      matchCount += appendHighlightedText(lt, line || ' ', q, 'ptmod-ci-mark');
       row.appendChild(ln);
       row.appendChild(lt);
       scrollEl.appendChild(row);
@@ -1167,7 +848,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     if (list.length === 0) {
       const emp = document.createElement('div');
       emp.className = 'ptmod-ci-empty';
-      const hasF = activeFilterCount(true, true) > 0 && state.items.length > 0;
+      const hasF = activeFilterCount(state, true, true) > 0 && state.items.length > 0;
       emp.textContent = state.loading ? tr('loading') : (hasF ? tr('emptyFiltered') : tr('empty'));
       if (!state.loading && hasF) {
         const br = document.createElement('br');
@@ -1225,7 +906,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
 
         const fld = document.createElement('div');
         fld.className = 'ptmod-ci-folder';
-        fld.textContent = folderLabel(item.folderHint || '');
+        fld.textContent = curFolderLabel(item.folderHint || '');
         box.appendChild(fld);
         card.appendChild(box);
       }
@@ -1239,7 +920,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
       const info = document.createElement('div');
       info.className = 'ptmod-ci-info';
       const tSpan = document.createElement('span');
-      tSpan.textContent = fmtTime(item.sortTimeMs || item.mtimeMs) || '-';
+      tSpan.textContent = fmtTime(item.sortTimeMs || item.mtimeMs, true) || '-';
       const sSpan = document.createElement('span');
       sSpan.textContent = fmtSize(item.size) || '';
       info.appendChild(tSpan);
@@ -1311,45 +992,6 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     sel.value = prev;
   }
 
-  function populateFacetSelect(sel, allText, baseItems, valFn, labelFn, curVal) {
-    const counts = new Map();
-    for (const it of baseItems) {
-      const v = String(valFn(it) || '');
-      if (!v) continue;
-      counts.set(v, (counts.get(v) || 0) + 1);
-    }
-    const entries = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
-    sel.replaceChildren();
-    const allOpt = document.createElement('option');
-    allOpt.value = 'all';
-    allOpt.textContent = allText;
-    sel.appendChild(allOpt);
-    if (curVal !== 'all' && !counts.has(curVal)) {
-      const keepOpt = document.createElement('option');
-      keepOpt.value = curVal;
-      keepOpt.textContent = labelFn(curVal) + ' (0)';
-      sel.appendChild(keepOpt);
-    }
-    for (const [val, cnt] of entries) {
-      const o = document.createElement('option');
-      o.value = val;
-      o.textContent = labelFn(val) + ' (' + cnt + ')';
-      sel.appendChild(o);
-    }
-    sel.value = curVal;
-  }
-
-  function populateStaticSelect(sel, opts, curVal) {
-    sel.replaceChildren();
-    for (const [val, text] of opts) {
-      const o = document.createElement('option');
-      o.value = val;
-      o.textContent = text;
-      sel.appendChild(o);
-    }
-    sel.value = curVal;
-  }
-
   function updateFilterChrome() {
     const drawer = document.getElementById(DRAWER_ID);
     if (!drawer) return;
@@ -1362,8 +1004,8 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
 
     const shownCount = filteredItems().length;
     const totalCount = state.items.length;
-    const totalActive = activeFilterCount(true, true);
-    const panelActive = activeFilterCount(false, false);
+    const totalActive = activeFilterCount(state, true, true);
+    const panelActive = activeFilterCount(state, false, false);
 
     const titleTxt = drawer.querySelector('.ptmod-ci-title-txt');
     if (titleTxt) titleTxt.textContent = tr('drawerTitle');
@@ -1373,7 +1015,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     if (langBtn) langBtn.textContent = tr('langSwitch');
     const sortBtn = drawer.querySelector('.ptmod-ci-sortbtn');
     if (sortBtn) {
-      sortBtn.textContent = sortLabel(state.sortMode);
+      sortBtn.textContent = sortLabel(state.sortMode, tr);
       sortBtn.title = tr('sortTip');
     }
     const refBtn = drawer.querySelector('.ptmod-ci-refbtn');
@@ -1408,7 +1050,7 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     const extSel = drawer.querySelector('.ptmod-ci-extsel');
     if (extSel) populateFacetSelect(extSel, tr('extAll'), filterItems('ext'), x => x.ext, v => v, state.extFilter);
     const folderSel = drawer.querySelector('.ptmod-ci-foldersel');
-    if (folderSel) populateFacetSelect(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, folderLabel, state.folderFilter);
+    if (folderSel) populateFacetSelect(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, curFolderLabel, state.folderFilter);
     const timeSel = drawer.querySelector('.ptmod-ci-timesel');
     if (timeSel) {
       populateStaticSelect(timeSel, [
@@ -1491,12 +1133,12 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     if (chipsEl) {
       chipsEl.replaceChildren();
       const chips = [];
-      if (state.filter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(state.filter), () => { state.filter = 'all'; }]);
+      if (state.filter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(state.filter, tr), () => { state.filter = 'all'; }]);
       if (state.sourceFilter !== 'all') chips.push([tr('chipSrc') + ': ' + sourceLabel(state.sourceFilter), () => { state.sourceFilter = 'all'; }]);
       if (state.extFilter !== 'all') chips.push([tr('chipExt') + ': ' + state.extFilter, () => { state.extFilter = 'all'; }]);
-      if (state.folderFilter !== 'all') chips.push([tr('chipFolder') + ': ' + folderLabel(state.folderFilter), () => { state.folderFilter = 'all'; }]);
-      if (state.timeFilter !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(state.timeFilter), () => { state.timeFilter = 'all'; }]);
-      if (state.sizeFilter !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(state.sizeFilter), () => { state.sizeFilter = 'all'; }]);
+      if (state.folderFilter !== 'all') chips.push([tr('chipFolder') + ': ' + curFolderLabel(state.folderFilter), () => { state.folderFilter = 'all'; }]);
+      if (state.timeFilter !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(state.timeFilter, tr), () => { state.timeFilter = 'all'; }]);
+      if (state.sizeFilter !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(state.sizeFilter, tr), () => { state.sizeFilter = 'all'; }]);
       if (state.previewOnly) chips.push([tr('previewOnly'), () => { state.previewOnly = false; }]);
       if (state.search.trim()) chips.push([tr('chipSearch') + ': ' + state.search.trim(), () => {
         state.search = '';
@@ -1733,12 +1375,6 @@ export function buildInjectScript({ apiBase, token, version = '1.2.3' }) {
     }
     updateBadge();
     updateButtonState();
-  }
-
-  function isEditableTarget(el) {
-    if (!el) return false;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName || '')) return true;
-    return Boolean(el.isContentEditable || el.closest?.('[contenteditable="true"]'));
   }
 
   const onKeyDown = e => {
