@@ -195,8 +195,9 @@ function parseSearchQuery(raw) {
   return { inc, exc };
 }
 
-function itemMatchesSearch(item, parsed, lang, convRootText) {
-  if (!parsed.inc.length && !parsed.exc.length) return true;
+function getItemSearchHay(item, lang, convRootText) {
+  const key = lang === 'en' ? '_hayEn' : '_hayZh';
+  if (typeof item[key] === 'string') return item[key];
   const hay = [
     item.name || '',
     item.ext || '',
@@ -205,6 +206,15 @@ function itemMatchesSearch(item, parsed, lang, convRootText) {
     item.relPath || '',
     item.displayPath || ''
   ].join('\n').toLowerCase();
+  try {
+    Object.defineProperty(item, key, { value: hay, configurable: true });
+  } catch {}
+  return hay;
+}
+
+function itemMatchesSearch(item, parsed, lang, convRootText) {
+  if (!parsed.inc.length && !parsed.exc.length) return true;
+  const hay = getItemSearchHay(item, lang, convRootText);
   for (const t of parsed.inc) {
     if (!hay.includes(t)) return false;
   }
@@ -236,23 +246,54 @@ function itemMatchesSize(item, sizeFilter) {
   return true;
 }
 
-function filterItemsList(items, criteria, skipKey, convRootText) {
-  const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(criteria.search);
+function computeFacetStats(items, criteria, convRootText) {
+  const parsed = parseSearchQuery(criteria.search);
   const nowMs = Date.now();
   const d = new Date(nowMs);
   d.setHours(0, 0, 0, 0);
   const todayStartMs = d.getTime();
-  return items.filter(item => {
-    if (skipKey !== 'source' && criteria.sourceFilter !== 'all' && item.source !== criteria.sourceFilter) return false;
-    if (skipKey !== 'kind' && criteria.filter !== 'all' && item.kind !== criteria.filter) return false;
-    if (skipKey !== 'ext' && criteria.extFilter !== 'all' && String(item.ext || '') !== criteria.extFilter) return false;
-    if (skipKey !== 'folder' && criteria.folderFilter !== 'all' && String(item.folderHint || '') !== criteria.folderFilter) return false;
-    if (skipKey !== 'time' && !itemMatchesTime(item, criteria.timeFilter, nowMs, todayStartMs)) return false;
-    if (skipKey !== 'size' && !itemMatchesSize(item, criteria.sizeFilter)) return false;
-    if (skipKey !== 'preview' && criteria.previewOnly && !item.previewable) return false;
-    if (!itemMatchesSearch(item, parsed, criteria.lang, convRootText)) return false;
-    return true;
-  });
+  const shown = [];
+  const sourceCounts = new Map();
+  const extCounts = new Map();
+  const folderCounts = new Map();
+  const kindCounts = { all: 0, image: 0, media: 0, package: 0, code: 0, doc: 0, other: 0 };
+  let pvCount = 0;
+
+  for (const item of items) {
+    if (!itemMatchesSearch(item, parsed, criteria.lang, convRootText)) continue;
+    let fails = 0;
+    let failKey = '';
+    if (criteria.sourceFilter !== 'all' && item.source !== criteria.sourceFilter) { fails += 1; failKey = 'source'; }
+    if (criteria.filter !== 'all' && item.kind !== criteria.filter) { fails += 1; failKey = 'kind'; }
+    if (fails <= 1 && criteria.extFilter !== 'all' && String(item.ext || '') !== criteria.extFilter) { fails += 1; failKey = 'ext'; }
+    if (fails <= 1 && criteria.folderFilter !== 'all' && String(item.folderHint || '') !== criteria.folderFilter) { fails += 1; failKey = 'folder'; }
+    if (fails <= 1 && !itemMatchesTime(item, criteria.timeFilter, nowMs, todayStartMs)) { fails += 1; failKey = 'time'; }
+    if (fails <= 1 && !itemMatchesSize(item, criteria.sizeFilter)) { fails += 1; failKey = 'size'; }
+    if (fails <= 1 && criteria.previewOnly && !item.previewable) { fails += 1; failKey = 'preview'; }
+    if (fails > 1) continue;
+
+    if (fails === 0) shown.push(item);
+    if (fails === 0 || failKey === 'source') {
+      const s = String(item.source || '');
+      if (s) sourceCounts.set(s, (sourceCounts.get(s) || 0) + 1);
+    }
+    if (fails === 0 || failKey === 'ext') {
+      const e = String(item.ext || '');
+      if (e) extCounts.set(e, (extCounts.get(e) || 0) + 1);
+    }
+    if (fails === 0 || failKey === 'folder') {
+      const f = String(item.folderHint || '');
+      if (f) folderCounts.set(f, (folderCounts.get(f) || 0) + 1);
+    }
+    if (fails === 0 || failKey === 'kind') {
+      kindCounts.all += 1;
+      if (item.kind in kindCounts) kindCounts[item.kind] += 1;
+    }
+    if ((fails === 0 || failKey === 'preview') && item.previewable) {
+      pvCount += 1;
+    }
+  }
+  return { shown, sourceCounts, extCounts, folderCounts, kindCounts, pvCount };
 }
 
 function sortItemsList(list, sortMode) {
@@ -348,13 +389,7 @@ function populateStaticSelect(sel, opts, curVal) {
   sel.value = curVal;
 }
 
-function populateFacetSelect(sel, allText, baseItems, valFn, labelFn, curVal) {
-  const counts = new Map();
-  for (const it of baseItems) {
-    const v = String(valFn(it) || '');
-    if (!v) continue;
-    counts.set(v, (counts.get(v) || 0) + 1);
-  }
+function populateFacetCounts(sel, allText, counts, labelFn, curVal) {
   const entries = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
   sel.replaceChildren();
   const allOpt = document.createElement('option');
@@ -418,16 +453,37 @@ function readLangStorage(key) {
   return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
+function filterItemsList(items, criteria, skipKey, convRootText) {
+  const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(criteria.search);
+  const nowMs = Date.now();
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  const todayStartMs = d.getTime();
+  return items.filter(item => {
+    if (skipKey !== 'source' && criteria.sourceFilter !== 'all' && item.source !== criteria.sourceFilter) return false;
+    if (skipKey !== 'kind' && criteria.filter !== 'all' && item.kind !== criteria.filter) return false;
+    if (skipKey !== 'ext' && criteria.extFilter !== 'all' && String(item.ext || '') !== criteria.extFilter) return false;
+    if (skipKey !== 'folder' && criteria.folderFilter !== 'all' && String(item.folderHint || '') !== criteria.folderFilter) return false;
+    if (skipKey !== 'time' && !itemMatchesTime(item, criteria.timeFilter, nowMs, todayStartMs)) return false;
+    if (skipKey !== 'size' && !itemMatchesSize(item, criteria.sizeFilter)) return false;
+    if (skipKey !== 'preview' && criteria.previewOnly && !item.previewable) return false;
+    if (!itemMatchesSearch(item, parsed, criteria.lang, convRootText)) return false;
+    return true;
+  });
+}
+
 const SHARED_RUNTIME_FNS = [
   translateKey,
   fmtSize,
   fmtTime,
   folderLabel,
   parseSearchQuery,
+  getItemSearchHay,
   itemMatchesSearch,
   itemMatchesTime,
   itemMatchesSize,
   filterItemsList,
+  computeFacetStats,
   sortItemsList,
   activeFilterCount,
   flipSortMode,
@@ -437,7 +493,7 @@ const SHARED_RUNTIME_FNS = [
   kindLabel,
   isEditableTarget,
   populateStaticSelect,
-  populateFacetSelect,
+  populateFacetCounts,
   appendHighlightedText,
   readBoolStorage,
   readLangStorage
@@ -453,10 +509,12 @@ export {
   fmtTime,
   folderLabel,
   parseSearchQuery,
+  getItemSearchHay,
   itemMatchesSearch,
   itemMatchesTime,
   itemMatchesSize,
   filterItemsList,
+  computeFacetStats,
   sortItemsList,
   activeFilterCount,
   flipSortMode,
@@ -466,7 +524,7 @@ export {
   kindLabel,
   isEditableTarget,
   populateStaticSelect,
-  populateFacetSelect,
+  populateFacetCounts,
   appendHighlightedText,
   readBoolStorage,
   readLangStorage

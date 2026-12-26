@@ -92,6 +92,7 @@ export function createCdpInjector({ apiBase, token, version = PLUGIN_VERSION }) 
   let running = false;
   let inFlight = false;
   let lastConnected = false;
+  let cachedInjectScript = '';
 
   const tick = async () => {
     if (!running || inFlight) return;
@@ -108,10 +109,13 @@ export function createCdpInjector({ apiBase, token, version = PLUGIN_VERSION }) 
       const chatPages = targets.filter(
         t => t && t.type === 'page' && t.webSocketDebuggerUrl && isChatTargetUrl(t.url)
       );
-      const expr = buildInjectScript({ apiBase, token, version });
+      if (!chatPages.length) return;
+      if (!cachedInjectScript) {
+        cachedInjectScript = buildInjectScript({ apiBase, token, version });
+      }
       for (const page of chatPages) {
         try {
-          await evalOnTarget(page.webSocketDebuggerUrl, expr);
+          await evalOnTarget(page.webSocketDebuggerUrl, cachedInjectScript);
         } catch {}
       }
     } catch {

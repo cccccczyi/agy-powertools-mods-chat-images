@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, closeSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, openSync, readdirSync, readSync, closeSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,8 @@ const MIME_MAP = {
 
 const MAX_CACHE_ENTRIES = 64;
 const RESOURCE_CACHE_TTL_MS = 2500;
+const TRANSCRIPT_CHUNK_BYTES = 256 * 1024;
+const TRANSCRIPT_PREFIX_BYTES = 128;
 const transcriptRefCache = new Map();
 const resourceScanCache = new Map();
 
@@ -262,6 +264,46 @@ export function scanTextForLinks(str, addRef) {
   }
 }
 
+function readFilePrefix(fd, size) {
+  const len = Math.min(size, TRANSCRIPT_PREFIX_BYTES);
+  if (len <= 0) return Buffer.alloc(0);
+  const buf = Buffer.allocUnsafe(len);
+  const n = readSync(fd, buf, 0, len, 0);
+  return n === len ? buf : buf.subarray(0, n);
+}
+
+function processTranscriptLine(line, state) {
+  if (!line || !line.trim()) return;
+  let obj;
+  try { obj = JSON.parse(line); } catch { return; }
+  const parsedTime = obj.created_at ? Date.parse(obj.created_at) : 0;
+  const eventTimeMs = Number.isFinite(parsedTime) && parsedTime > 0 ? Math.round(parsedTime) : 0;
+  const addRef = raw => {
+    const abs = tryResolveLocalRef(raw);
+    if (!abs) return;
+    const key = normalizePathKey(abs);
+    state.seq += 1;
+    const prev = state.refMap.get(key);
+    state.refMap.set(key, {
+      absPath: abs,
+      eventTimeMs: Math.max(prev?.eventTimeMs || 0, eventTimeMs),
+      refSeq: state.seq
+    });
+  };
+
+  if (obj.type === 'PLANNER_RESPONSE') {
+    scanTextForLinks(obj.content, addRef);
+    if (Array.isArray(obj.tool_calls)) {
+      for (const tc of obj.tool_calls) {
+        collectPathsFromArgs(tc?.args, addRef);
+      }
+    }
+  } else if (obj.type === 'USER_INPUT') {
+    if (!state.title) state.title = extractCleanUserTitle(obj.content);
+    scanTextForLinks(obj.content, addRef);
+  }
+}
+
 function extractTranscriptData(cid, opts = {}) {
   const realConv = resolveSafeConversationDir(cid, opts);
   if (!realConv) return { title: '', refs: [] };
@@ -271,7 +313,7 @@ function extractTranscriptData(cid, opts = {}) {
   let st;
   try {
     st = statSync(logPath);
-    if (st.size > 16 * 1024 * 1024) return { title: '', refs: [] };
+    if (!st.isFile()) return { title: '', refs: [] };
   } catch {
     return { title: '', refs: [] };
   }
@@ -282,48 +324,77 @@ function extractTranscriptData(cid, opts = {}) {
     return cached.data;
   }
 
-  let text = '';
-  try { text = readFileSync(logPath, 'utf8'); } catch { return { title: '', refs: [] }; }
+  let fd;
+  try {
+    fd = openSync(logPath, 'r');
+    const prefix = readFilePrefix(fd, st.size);
+    const canAppend = Boolean(
+      cached &&
+      st.size > cached.size &&
+      cached.committedOffset <= st.size &&
+      cached.prefix.length > 0 &&
+      cached.prefix.length <= prefix.length &&
+      prefix.subarray(0, cached.prefix.length).equals(cached.prefix)
+    );
 
-  let title = '';
-  let seq = 0;
-  const refMap = new Map();
+    const parseState = canAppend
+      ? { title: cached.title, seq: cached.seq, refMap: new Map(cached.refMap) }
+      : { title: '', seq: 0, refMap: new Map() };
+    let pos = canAppend ? cached.committedOffset : 0;
+    let committedOffset = pos;
+    let carry = Buffer.alloc(0);
+    const chunkBuf = Buffer.allocUnsafe(TRANSCRIPT_CHUNK_BYTES);
 
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    let obj;
-    try { obj = JSON.parse(line); } catch { continue; }
-    const parsedTime = obj.created_at ? Date.parse(obj.created_at) : 0;
-    const eventTimeMs = Number.isFinite(parsedTime) && parsedTime > 0 ? Math.round(parsedTime) : 0;
-    const addRef = raw => {
-      const abs = tryResolveLocalRef(raw);
-      if (!abs) return;
-      const key = normalizePathKey(abs);
-      seq += 1;
-      const prev = refMap.get(key);
-      refMap.set(key, {
-        absPath: abs,
-        eventTimeMs: Math.max(prev?.eventTimeMs || 0, eventTimeMs),
-        refSeq: seq
-      });
-    };
-
-    if (obj.type === 'PLANNER_RESPONSE') {
-      scanTextForLinks(obj.content, addRef);
-      if (Array.isArray(obj.tool_calls)) {
-        for (const tc of obj.tool_calls) {
-          collectPathsFromArgs(tc?.args, addRef);
-        }
+    while (pos < st.size) {
+      const toRead = Math.min(TRANSCRIPT_CHUNK_BYTES, st.size - pos);
+      const bytesRead = readSync(fd, chunkBuf, 0, toRead, pos);
+      if (bytesRead <= 0) break;
+      pos += bytesRead;
+      const slice = chunkBuf.subarray(0, bytesRead);
+      const combined = carry.length ? Buffer.concat([carry, slice]) : slice;
+      let lineStart = 0;
+      while (lineStart < combined.length) {
+        const nl = combined.indexOf(0x0a, lineStart);
+        if (nl < 0) break;
+        const lineEnd = nl > lineStart && combined[nl - 1] === 0x0d ? nl - 1 : nl;
+        processTranscriptLine(combined.subarray(lineStart, lineEnd).toString('utf8'), parseState);
+        committedOffset += (nl - lineStart + 1);
+        lineStart = nl + 1;
       }
-    } else if (obj.type === 'USER_INPUT') {
-      if (!title) title = extractCleanUserTitle(obj.content);
-      scanTextForLinks(obj.content, addRef);
+      carry = lineStart < combined.length ? Buffer.from(combined.subarray(lineStart)) : Buffer.alloc(0);
+    }
+
+    let data;
+    if (carry.length > 0) {
+      const tailState = {
+        title: parseState.title,
+        seq: parseState.seq,
+        refMap: new Map(parseState.refMap)
+      };
+      processTranscriptLine(carry.toString('utf8').replace(/\r$/, ''), tailState);
+      data = { title: tailState.title, refs: [...tailState.refMap.values()] };
+    } else {
+      data = { title: parseState.title, refs: [...parseState.refMap.values()] };
+    }
+
+    setBoundedCache(transcriptRefCache, realConv, {
+      sig,
+      size: st.size,
+      prefix,
+      committedOffset,
+      title: parseState.title,
+      seq: parseState.seq,
+      refMap: parseState.refMap,
+      data
+    });
+    return data;
+  } catch {
+    return { title: '', refs: [] };
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch {}
     }
   }
-
-  const data = { title, refs: [...refMap.values()] };
-  setBoundedCache(transcriptRefCache, realConv, { sig, data });
-  return data;
 }
 
 export function extractTranscriptFileRefs(cid, opts = {}) {
@@ -517,17 +588,33 @@ export function listRecentImageConversations({ limit = 24, env = process.env, ho
     const c = candidates[i];
     const res = scanConversationResources(c.cid, { env, home, includeRefs: true });
     if (res.length === 0) continue;
-    const latestMtime = res.reduce((m, x) => Math.max(m, x.sortTimeMs || x.mtimeMs), c.mtimeMs);
+    let imageCount = 0;
+    let mediaCount = 0;
+    let packageCount = 0;
+    let codeCount = 0;
+    let docCount = 0;
+    let otherCount = 0;
+    let latestMtime = c.mtimeMs;
+    for (const x of res) {
+      const t = x.sortTimeMs || x.mtimeMs;
+      if (t > latestMtime) latestMtime = t;
+      if (x.kind === 'image') imageCount += 1;
+      else if (x.kind === 'media') mediaCount += 1;
+      else if (x.kind === 'package') packageCount += 1;
+      else if (x.kind === 'code') codeCount += 1;
+      else if (x.kind === 'doc') docCount += 1;
+      else if (x.kind === 'other') otherCount += 1;
+    }
     out.push({
       cid: c.cid,
       title: extractConversationTitle(c.cid, { env, home }),
       count: res.length,
-      imageCount: res.filter(x => x.kind === 'image').length,
-      mediaCount: res.filter(x => x.kind === 'media').length,
-      packageCount: res.filter(x => x.kind === 'package').length,
-      codeCount: res.filter(x => x.kind === 'code').length,
-      docCount: res.filter(x => x.kind === 'doc').length,
-      otherCount: res.filter(x => x.kind === 'other').length,
+      imageCount,
+      mediaCount,
+      packageCount,
+      codeCount,
+      docCount,
+      otherCount,
       latestMtime
     });
   }
