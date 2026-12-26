@@ -422,7 +422,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     }
   }
 
-  async function fetchImages(forceRender = false) {
+  async function fetchImages(forceRender = false, forceFresh = false) {
     const cid = getCid();
     const cidChanged = cid !== state.cid;
     state.cid = cid;
@@ -455,7 +455,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     state.loading = true;
     let nextItems = [];
     try {
-      const resp = await fetch(state.apiBase + '/api/resources?cid=' + encodeURIComponent(cid) + (forceRender ? '&fresh=1' : '') + '&token=' + encodeURIComponent(state.token));
+      const resp = await fetch(state.apiBase + '/api/resources?cid=' + encodeURIComponent(cid) + (forceFresh ? '&fresh=1' : '') + '&token=' + encodeURIComponent(state.token));
       const data = await resp.json();
       const diskItems = Array.isArray(data?.items) ? data.items.map(it => {
         const fileParam = it.relPath ? ('&rel=' + encodeURIComponent(it.relPath)) : ('&id=' + encodeURIComponent(it.id));
@@ -534,14 +534,14 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     state.previewOnly = false;
     const inp = document.getElementById(DRAWER_ID)?.querySelector('.ptmod-ci-search');
     if (inp) inp.value = '';
-    updateFilterChrome();
-    renderBodyOnly();
+    const stats = updateFilterChrome();
+    renderBodyOnly(stats?.shown);
   }
 
   function flipSortDirection() {
     state.sortMode = flipSortMode(state.sortMode);
-    updateFilterChrome();
-    renderBodyOnly();
+    const stats = updateFilterChrome();
+    renderBodyOnly(stats?.shown);
   }
 
   function closeLightbox() {
@@ -829,7 +829,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     return tr('srcDom');
   }
 
-  function renderBodyOnly() {
+  function renderBodyOnly(preFiltered = null) {
     const drawer = document.getElementById(DRAWER_ID);
     if (!drawer) return;
     const body = drawer.querySelector('.ptmod-ci-body');
@@ -837,7 +837,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     const prevScrollTop = body.scrollTop || 0;
     body.replaceChildren();
 
-    const list = filteredItems();
+    const list = preFiltered ? sortItemsList(preFiltered, state.sortMode) : filteredItems();
     if (!state.cid) {
       const emp = document.createElement('div');
       emp.className = 'ptmod-ci-empty';
@@ -965,13 +965,8 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     if (prevScrollTop > 0) body.scrollTop = prevScrollTop;
   }
 
-  function populateSourceSelect(sel, baseItems) {
+  function populateSourceSelect(sel, counts) {
     const prev = state.sourceFilter || 'all';
-    const counts = new Map();
-    for (const it of baseItems) {
-      const s = String(it.source || '');
-      if (s) counts.set(s, (counts.get(s) || 0) + 1);
-    }
     sel.replaceChildren();
     const opts = [
       ['all', tr('srcAll')],
@@ -994,7 +989,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
 
   function updateFilterChrome() {
     const drawer = document.getElementById(DRAWER_ID);
-    if (!drawer) return;
+    if (!drawer) return null;
     drawer.setAttribute('data-ptmod-theme', detectThemeMode());
 
     const hasMediaAny = state.items.some(x => x.kind === 'media');
@@ -1002,7 +997,8 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     if (state.filter === 'media' && !hasMediaAny) state.filter = 'all';
     if (state.filter === 'other' && !hasOtherAny) state.filter = 'all';
 
-    const shownCount = filteredItems().length;
+    const stats = computeFacetStats(state.items, state, tr('convRoot'));
+    const shownCount = stats.shown.length;
     const totalCount = state.items.length;
     const totalActive = activeFilterCount(state, true, true);
     const panelActive = activeFilterCount(state, false, false);
@@ -1046,11 +1042,11 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     if (filtersBox) filtersBox.style.display = state.filtersOpen ? 'flex' : 'none';
 
     const srcSel = drawer.querySelector('.ptmod-ci-srcsel');
-    if (srcSel) populateSourceSelect(srcSel, filterItems('source'));
+    if (srcSel) populateSourceSelect(srcSel, stats.sourceCounts);
     const extSel = drawer.querySelector('.ptmod-ci-extsel');
-    if (extSel) populateFacetSelect(extSel, tr('extAll'), filterItems('ext'), x => x.ext, v => v, state.extFilter);
+    if (extSel) populateFacetCounts(extSel, tr('extAll'), stats.extCounts, v => v, state.extFilter);
     const folderSel = drawer.querySelector('.ptmod-ci-foldersel');
-    if (folderSel) populateFacetSelect(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, curFolderLabel, state.folderFilter);
+    if (folderSel) populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter);
     const timeSel = drawer.querySelector('.ptmod-ci-timesel');
     if (timeSel) {
       populateStaticSelect(timeSel, [
@@ -1085,8 +1081,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
 
     const pvBtn = drawer.querySelector('.ptmod-ci-pvtoggle');
     if (pvBtn) {
-      const pvCount = filterItems('preview').filter(x => x.previewable).length;
-      pvBtn.textContent = tr('previewOnly') + ' (' + pvCount + ')';
+      pvBtn.textContent = tr('previewOnly') + ' (' + stats.pvCount + ')';
       pvBtn.setAttribute('data-active', state.previewOnly ? '1' : '0');
     }
     const fStat = drawer.querySelector('.ptmod-ci-fstat');
@@ -1099,16 +1094,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     const tabs = drawer.querySelector('.ptmod-ci-tabs');
     if (tabs) {
       tabs.replaceChildren();
-      const base = filterItems('kind');
-      const counts = {
-        all: base.length,
-        image: base.filter(x => x.kind === 'image').length,
-        media: base.filter(x => x.kind === 'media').length,
-        package: base.filter(x => x.kind === 'package').length,
-        code: base.filter(x => x.kind === 'code').length,
-        doc: base.filter(x => x.kind === 'doc').length,
-        other: base.filter(x => x.kind === 'other').length
-      };
+      const counts = stats.kindCounts;
       const tabDefs = [
         ['all', tr('tabAll') + ' (' + counts.all + ')'],
         ['image', tr('tabImage') + ' (' + counts.image + ')'],
@@ -1124,7 +1110,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
         tb.className = 'ptmod-ci-tab';
         tb.setAttribute('data-active', state.filter === key ? '1' : '0');
         tb.textContent = label;
-        tb.addEventListener('click', () => { state.filter = key; updateFilterChrome(); renderBodyOnly(); });
+        tb.addEventListener('click', () => { state.filter = key; const next = updateFilterChrome(); renderBodyOnly(next?.shown); });
         tabs.appendChild(tb);
       }
     }
@@ -1151,10 +1137,11 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
         ch.className = 'ptmod-ci-chip';
         ch.title = tr('chipRemoveTip');
         ch.textContent = label + ' ×';
-        ch.addEventListener('click', () => { clearFn(); updateFilterChrome(); renderBodyOnly(); });
+        ch.addEventListener('click', () => { clearFn(); const next = updateFilterChrome(); renderBodyOnly(next?.shown); });
         chipsEl.appendChild(ch);
       }
     }
+    return stats;
   }
 
   function renderDrawer() {
@@ -1191,8 +1178,8 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       langBtn.addEventListener('click', () => {
         state.lang = state.lang === 'zh' ? 'en' : 'zh';
         try { localStorage.setItem(LANG_STORAGE_KEY, state.lang); } catch {}
-        updateFilterChrome();
-        renderBodyOnly();
+        const next = updateFilterChrome();
+        renderBodyOnly(next?.shown);
         updateButtonState();
       });
       const sortBtn = document.createElement('button');
@@ -1202,7 +1189,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       const refBtn = document.createElement('button');
       refBtn.type = 'button';
       refBtn.className = 'ptmod-ci-iconbtn ptmod-ci-refbtn';
-      refBtn.addEventListener('click', () => { void fetchImages(true); });
+      refBtn.addEventListener('click', () => { void fetchImages(true, true); });
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ptmod-ci-iconbtn ptmod-ci-closebtn';
@@ -1226,8 +1213,8 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       inp.value = state.search;
       inp.addEventListener('input', () => {
         state.search = inp.value;
-        updateFilterChrome();
-        renderBodyOnly();
+        const next = updateFilterChrome();
+        renderBodyOnly(next?.shown);
       });
       const fToggle = document.createElement('button');
       fToggle.type = 'button';
@@ -1253,7 +1240,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       const mkSel = (cls, onChange) => {
         const s = document.createElement('select');
         s.className = cls;
-        s.addEventListener('change', () => { onChange(s.value); updateFilterChrome(); renderBodyOnly(); });
+        s.addEventListener('change', () => { onChange(s.value); const next = updateFilterChrome(); renderBodyOnly(next?.shown); });
         return s;
       };
       fGrid.appendChild(mkSel('ptmod-ci-srcsel', v => { state.sourceFilter = v; }));
@@ -1267,7 +1254,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       const pvBtn = document.createElement('button');
       pvBtn.type = 'button';
       pvBtn.className = 'ptmod-ci-pvtoggle';
-      pvBtn.addEventListener('click', () => { state.previewOnly = !state.previewOnly; updateFilterChrome(); renderBodyOnly(); });
+      pvBtn.addEventListener('click', () => { state.previewOnly = !state.previewOnly; const next = updateFilterChrome(); renderBodyOnly(next?.shown); });
       const fStat = document.createElement('span');
       fStat.className = 'ptmod-ci-fstat';
       fFoot.appendChild(pvBtn);
@@ -1286,8 +1273,8 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       document.body.appendChild(drawer);
     }
 
-    updateFilterChrome();
-    renderBodyOnly();
+    const stats = updateFilterChrome();
+    renderBodyOnly(stats?.shown);
     updateButtonState();
   }
 
