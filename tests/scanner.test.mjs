@@ -8,6 +8,7 @@ import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
 import {
   activeFilterCount,
   buildSharedUiScript,
+  computeFacetStats,
   filterItemsList,
   flipSortMode,
   folderLabel,
@@ -301,7 +302,7 @@ test('shared UI filter, sort, localization, and editable-target helpers behave a
 test('both UI entrypoints reset media/other before shownCount and enforce modal mutual exclusion', () => {
   const script = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
   const updUiStart = script.indexOf('function updateFilterChrome()');
-  const updUiBody = script.slice(updUiStart, updUiStart + 500);
+  const updUiBody = script.slice(updUiStart, updUiStart + 650);
   assert.ok(updUiBody.indexOf('hasMediaAny') > 0 && updUiBody.indexOf('hasMediaAny') < updUiBody.indexOf('shownCount'));
 
   const mediaStart = script.indexOf('function openMediaModal(item)');
@@ -316,7 +317,7 @@ test('both UI entrypoints reset media/other before shownCount and enforce modal 
 
   const auxHtml = renderAuxPaneHtml({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
   const updAuxStart = auxHtml.indexOf('function updateFilterChrome()');
-  const updAuxBody = auxHtml.slice(updAuxStart, updAuxStart + 420);
+  const updAuxBody = auxHtml.slice(updAuxStart, updAuxStart + 550);
   assert.ok(updAuxBody.indexOf('hasMediaAny') > 0 && updAuxBody.indexOf('hasMediaAny') < updAuxBody.indexOf('shownCount'));
   assert.ok(auxHtml.includes('function openMediaModal(item) {\n  closeModals();'));
   assert.ok(auxHtml.includes('async function openPreview(item) {\n  closeModals();'));
@@ -402,4 +403,105 @@ test('/api/file serves HTTP Range 206/416, MIME types, sandbox headers, and enfo
     else process.env.ANTIGRAVITY_APP_DATA_DIR = prevAppData;
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('computeFacetStats matches single-filter passes and keeps search haystack non-enumerable', () => {
+  const now = Date.now();
+  const items = [
+    { id: '1', name: 'a.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: 'src', relPath: '', displayPath: 'C:/p/src/a.ts', previewable: true, size: 512, mtimeMs: now - 1000, sortTimeMs: now - 1000 },
+    { id: '2', name: 'b.md', ext: 'MD', kind: 'doc', source: 'artifact', folderHint: '会话根目录', relPath: 'b.md', displayPath: 'C:/b/b.md', previewable: true, size: 2048, mtimeMs: now - 2000, sortTimeMs: now - 2000 },
+    { id: '3', name: 'c.png', ext: 'PNG', kind: 'image', source: 'upload', folderHint: '.user_uploaded', relPath: '.user_uploaded/c.png', displayPath: 'C:/b/.user_uploaded/c.png', previewable: false, size: 20480, mtimeMs: now - 3000, sortTimeMs: now - 3000 },
+    { id: '4', name: 'd.ts', ext: 'TS', kind: 'code', source: 'scratch', folderHint: 'scratch', relPath: 'scratch/d.ts', displayPath: 'C:/b/scratch/d.ts', previewable: true, size: 1024, mtimeMs: now - 4000, sortTimeMs: now - 4000 }
+  ];
+  const criteria = {
+    lang: 'en',
+    search: '',
+    filter: 'code',
+    sourceFilter: 'ref',
+    extFilter: 'TS',
+    folderFilter: 'all',
+    timeFilter: 'all',
+    sizeFilter: 'all',
+    previewOnly: false
+  };
+  const stats = computeFacetStats(items, criteria, SHARED_I18N.en.convRoot);
+  assert.deepEqual(stats.shown.map(x => x.id), filterItemsList(items, criteria, '', SHARED_I18N.en.convRoot).map(x => x.id));
+  assert.equal(stats.sourceCounts.get('ref'), 1);
+  assert.equal(stats.sourceCounts.get('scratch'), 1);
+  assert.equal(stats.extCounts.get('TS'), 1);
+  assert.equal(stats.kindCounts.code, 1);
+  assert.equal(stats.kindCounts.all, 1);
+  assert.equal(stats.pvCount, 1);
+
+  const byRoot = computeFacetStats(items, { ...criteria, filter: 'all', sourceFilter: 'all', extFilter: 'all', search: 'conv root' }, SHARED_I18N.en.convRoot);
+  assert.deepEqual(byRoot.shown.map(x => x.id), ['2']);
+  assert.equal(Object.keys(items[0]).includes('_hayEn'), false);
+});
+
+test('extractTranscriptData streams >16MB logs, appends incrementally, and recovers on truncate', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-stream-'));
+  try {
+    const cid = 'conv-stream-12345678';
+    const brain = join(root, 'brain', cid);
+    const logs = join(brain, '.system_generated', 'logs');
+    const ws = join(root, 'ws');
+    mkdirSync(logs, { recursive: true });
+    mkdirSync(ws, { recursive: true });
+    const f1 = join(ws, 'first.ts');
+    const f2 = join(ws, 'second.ts');
+    const f3 = join(ws, 'after-trunc.ts');
+    writeFileSync(f1, 'export const a = 1;');
+    writeFileSync(f2, 'export const b = 2;');
+    writeFileSync(f3, 'export const c = 3;');
+
+    const logPath = join(logs, 'transcript.jsonl');
+    const firstLine = JSON.stringify({
+      type: 'USER_INPUT',
+      created_at: '2026-12-26T01:00:00Z',
+      content: `<USER_REQUEST>流式测试标题</USER_REQUEST> ${f1}`
+    }) + '\n';
+    const fillerLine = JSON.stringify({ type: 'PLANNER_RESPONSE', content: '中文填充'.repeat(1200) }) + '\n';
+    // Exceed old 16MB hard cutoff while crossing 256KB UTF-8 chunk boundaries
+    const padCount = Math.ceil((16 * 1024 * 1024 + 65536) / Buffer.byteLength(fillerLine, 'utf8'));
+    writeFileSync(logPath, firstLine + fillerLine.repeat(padCount), 'utf8');
+
+    const env = { ANTIGRAVITY_APP_DATA_DIR: root };
+    assert.equal(extractConversationTitle(cid, { env }), '流式测试标题');
+    let items = scanConversationResources(cid, { env, forceFresh: true });
+    assert.ok(items.some(x => x.name === 'first.ts'));
+
+    // Incremental append with a trailing line without newline first
+    const secondObj = JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-26T02:00:00Z',
+      tool_calls: [{ name: 'read', args: { Path: f2 } }]
+    });
+    writeFileSync(logPath, secondObj, { flag: 'a', encoding: 'utf8' });
+    items = scanConversationResources(cid, { env, forceFresh: true });
+    assert.ok(items.some(x => x.name === 'first.ts'));
+    assert.ok(items.some(x => x.name === 'second.ts'));
+
+    // Replace/truncate with a smaller file and verify cache resets cleanly
+    const truncLine = JSON.stringify({
+      type: 'USER_INPUT',
+      created_at: '2026-12-26T03:00:00Z',
+      content: `<USER_REQUEST>截断后标题</USER_REQUEST> ${f3}`
+    }) + '\n';
+    writeFileSync(logPath, truncLine, 'utf8');
+    assert.equal(extractConversationTitle(cid, { env }), '截断后标题');
+    items = scanConversationResources(cid, { env, forceFresh: true });
+    assert.equal(items.some(x => x.name === 'first.ts'), false);
+    assert.ok(items.some(x => x.name === 'after-trunc.ts'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cdp caches inject script and drawer open reuses short-lived scan cache', () => {
+  const cdpSrc = readFileSync(new URL('../sidecars/chat_images/lib/cdp.mjs', import.meta.url), 'utf8');
+  assert.ok(cdpSrc.includes('cachedInjectScript'));
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  assert.ok(injectScript.includes('async function fetchImages(forceRender = false, forceFresh = false)'));
+  assert.ok(injectScript.includes('fetchImages(true, true)'));
+  assert.ok(injectScript.includes("forceFresh ? '&fresh=1' : ''"));
 });
