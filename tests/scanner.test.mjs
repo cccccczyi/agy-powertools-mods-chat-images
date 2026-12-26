@@ -505,3 +505,16 @@ test('cdp caches inject script and drawer open reuses short-lived scan cache', (
   assert.ok(injectScript.includes('fetchImages(true, true)'));
   assert.ok(injectScript.includes("forceFresh ? '&fresh=1' : ''"));
 });
+
+test('ui-inject prefers locale-agnostic titlebar data-testid selectors and collapses drawer on outside click', () => {
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  const testIdMore = injectScript.indexOf('button[data-testid="titlebar-more-actions"]');
+  const ariaMore = injectScript.indexOf('button[aria-label="More actions"]');
+  assert.ok(testIdMore > 0 && ariaMore > testIdMore);
+  const testIdOverview = injectScript.indexOf('button[data-testid="toggle-overview-panel"]');
+  const ariaOverview = injectScript.indexOf('button[aria-label="Toggle Overview Panel"]');
+  assert.ok(testIdOverview > 0 && ariaOverview > testIdOverview);
+  assert.ok(injectScript.includes("document.addEventListener('pointerdown', onOutsidePointerDown, true);"));
+  assert.ok(injectScript.includes("document.removeEventListener('pointerdown', onOutsidePointerDown, true);"));
+  assert.ok(injectScript.includes('if (!state.drawerOpen || state.mediaItem || state.previewItem || state.lightboxIdx >= 0) return;'));
+});

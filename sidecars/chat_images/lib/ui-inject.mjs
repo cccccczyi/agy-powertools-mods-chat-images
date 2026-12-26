@@ -1333,8 +1333,13 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
 
   function ensureButton() {
     ensureStyle();
-    const moreBtn = document.querySelector('button[aria-label="More actions"]');
-    const targetParent = moreBtn?.parentElement || document.querySelector('button[aria-label="Toggle Overview Panel"]')?.parentElement;
+    const moreBtn =
+      document.querySelector('button[data-testid="titlebar-more-actions"]') ||
+      document.querySelector('button[aria-label="More actions"]');
+    const targetParent =
+      moreBtn?.parentElement ||
+      document.querySelector('button[data-testid="toggle-overview-panel"]')?.parentElement ||
+      document.querySelector('button[aria-label="Toggle Overview Panel"]')?.parentElement;
     let btn = document.getElementById(BTN_ID);
     if (!btn) {
       btn = document.createElement('button');
@@ -1399,6 +1404,21 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
   };
   document.addEventListener('keydown', onKeyDown);
 
+  const onOutsidePointerDown = e => {
+    if (!state.drawerOpen || state.mediaItem || state.previewItem || state.lightboxIdx >= 0) return;
+    const target = e.target;
+    if (!(target instanceof Node)) return;
+    const drawer = document.getElementById(DRAWER_ID);
+    if (drawer && drawer.contains(target)) return;
+    const btn = document.getElementById(BTN_ID);
+    if (btn && btn.contains(target)) return;
+    const el = target instanceof Element ? target : target.parentElement;
+    if (el?.closest('[data-agy-ext-root="' + EXT_ID + '"]')) return;
+    state.drawerOpen = false;
+    renderDrawer();
+  };
+  document.addEventListener('pointerdown', onOutsidePointerDown, true);
+
   state.ensureMounted = () => {
     ensureButton();
     const curCid = getCid();
@@ -1414,6 +1434,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     state.active = false;
     clearInterval(state.pollTimer);
     document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('pointerdown', onOutsidePointerDown, true);
     closeMedia();
     document.getElementById(BTN_ID)?.remove();
     document.getElementById(DRAWER_ID)?.remove();
