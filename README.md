@@ -82,6 +82,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.5**（2026-12-26）
+  - `transcript.jsonl` 流式分块与增量解析：移除 16 MB 硬截断限制，按 256 KB 字节块安全切分换行（不拆断跨块 UTF-8 字符），基于文件前缀与已提交偏移量增量追加新记录并在截断或覆盖时自动重置；`listRecentImageConversations` 分类计数合并为单趟遍历。
+  - 单趟分面统计与搜索索引缓存：`shared-ui.mjs` 新增 `computeFacetStats` 与 `populateFacetCounts`，在顶栏抽屉与 Aux 侧栏中将原先 7 趟以上过滤与计数合并为单次遍历，并惰性缓存非可枚举的小写搜索索引（`_hayZh` / `_hayEn`）。
+  - 注入脚本与扫描缓存复用：`cdp.mjs` 惰性缓存 `buildInjectScript` 结果避免每 2.5 秒重复拼接；顶栏抽屉打开（点击按钮、`Alt+I`、`openGallery`）改为复用 2.5 秒短时扫描缓存，仅手动点击「刷新」时传递 `fresh=1`。
 - **v1.2.4**（2026-12-23）
   - 提取共享前端逻辑至 `sidecars/chat_images/lib/shared-ui.mjs`：统一顶栏悬浮抽屉与 Aux 侧栏的 `SHARED_I18N`、格式化、搜索/筛选/排序/分面统计、高亮、焦点判定与本地存储读取函数，通过 `buildSharedUiScript()` 以 `.toString()` 注入两端脚本，消除双端重复代码。
   - 拆分 Aux 侧栏 HTML 视图至 `sidecars/chat_images/lib/aux-html.mjs`：内联脚本收口至 IIFE，并复用 `updateFilterChrome()` 返回的 `{ hasMediaAny, hasOtherAny }`，将 `main.mjs` 由 1208 行精简至 343 行、`ui-inject.mjs` 由 1817 行精简至 1453 行。
@@ -138,6 +142,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.5** (2026-12-26)
+  - Streaming and incremental `transcript.jsonl` parsing: lifted the 16 MB hard cutoff using 256 KB newline-aligned byte chunks (safe across UTF-8 boundaries), incrementally appends new lines via prefix and committed-offset validation with clean reset on truncation/replacement, and counts conversation kinds in a single pass.
+  - Single-pass facet aggregation and search indexing: added `computeFacetStats` and `populateFacetCounts` in `shared-ui.mjs` so both the top drawer and Aux Pane compute filtered items, source/ext/folder/kind facets, and previewable counts in one pass with lazy non-enumerable lowercase search haystacks (`_hayZh` / `_hayEn`).
+  - Cached injection & drawer scan reuse: `cdp.mjs` caches the generated `buildInjectScript` payload across 2.5 s ticks, and opening the floating drawer (`btn`, `Alt+I`, `openGallery`) reuses the 2.5 s scan cache while explicit Refresh still sends `fresh=1`.
 - **v1.2.4** (2026-12-23)
   - Extracted shared UI logic into `sidecars/chat_images/lib/shared-ui.mjs`: unified `SHARED_I18N`, formatting, search/filter/sort/facet helpers, text highlighting, editable-focus checks, and storage helpers between the top drawer and Aux Pane via `buildSharedUiScript()`.
   - Split the Aux Pane HTML renderer into `sidecars/chat_images/lib/aux-html.mjs` with an IIFE-wrapped inline script and reused `{ hasMediaAny, hasOtherAny }` from `updateFilterChrome()`, shrinking `main.mjs` (1208 to 343 lines) and `ui-inject.mjs` (1817 to 1453 lines).

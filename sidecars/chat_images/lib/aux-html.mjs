@@ -542,7 +542,8 @@ function updateFilterChrome() {
   if (state.filter === 'media' && !hasMediaAny) state.filter = 'all';
   if (state.filter === 'other' && !hasOtherAny) state.filter = 'all';
 
-  const shownCount = getFiltered().length;
+  const stats = computeFacetStats(curItems, state, tr('convRoot'));
+  const shownCount = stats.shown.length;
   const totalCount = curItems.length;
   const totalActive = activeFilterCount(state, true, true);
   const panelActive = activeFilterCount(state, false, false);
@@ -555,9 +556,7 @@ function updateFilterChrome() {
   resetBtn.style.display = totalActive > 0 ? '' : 'none';
   filtersBox.style.display = state.filtersOpen ? 'flex' : 'none';
 
-  const srcBase = filterItems('source');
-  const sCounts = new Map();
-  for (const it of srcBase) { const s = String(it.source || ''); if (s) sCounts.set(s, (sCounts.get(s) || 0) + 1); }
+  const sCounts = stats.sourceCounts;
   populateStaticSelect(srcSel, [
     ['all', tr('srcAll')],
     ['upload', tr('srcUpload') + ' (' + (sCounts.get('upload') || 0) + ')'],
@@ -565,14 +564,13 @@ function updateFilterChrome() {
     ['scratch', tr('srcScratch') + ' (' + (sCounts.get('scratch') || 0) + ')'],
     ['ref', tr('srcRef') + ' (' + (sCounts.get('ref') || 0) + ')']
   ], state.sourceFilter);
-  populateFacetSelect(extSel, tr('extAll'), filterItems('ext'), x => x.ext, v => v, state.extFilter);
-  populateFacetSelect(folderSel, tr('folderAll'), filterItems('folder'), x => x.folderHint, curFolderLabel, state.folderFilter);
+  populateFacetCounts(extSel, tr('extAll'), stats.extCounts, v => v, state.extFilter);
+  populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter);
   timeSel.value = state.timeFilter;
   sizeSel.value = state.sizeFilter;
   sortSel.value = state.sortMode;
 
-  const pvCount = filterItems('preview').filter(x => x.previewable).length;
-  pvToggle.textContent = tr('previewOnly') + ' (' + pvCount + ')';
+  pvToggle.textContent = tr('previewOnly') + ' (' + stats.pvCount + ')';
   pvToggle.setAttribute('data-active', state.previewOnly ? '1' : '0');
   fStat.textContent = totalActive > 0
     ? tr('statFiltered', { shown: shownCount, total: totalCount })
@@ -598,24 +596,15 @@ function updateFilterChrome() {
     ch.addEventListener('click', () => { clearFn(); renderItems(); });
     chipsEl.appendChild(ch);
   }
-  return { hasMediaAny, hasOtherAny };
+  return { hasMediaAny, hasOtherAny, stats };
 }
 
 function renderItems() {
   updateThemeAttr();
   const cid = convSel.value;
-  const { hasMediaAny, hasOtherAny } = updateFilterChrome();
+  const { hasMediaAny, hasOtherAny, stats } = updateFilterChrome();
   tabsEl.replaceChildren();
-  const srcBase = filterItems('kind');
-  const counts = {
-    all: srcBase.length,
-    image: srcBase.filter(x => x.kind === 'image').length,
-    media: srcBase.filter(x => x.kind === 'media').length,
-    package: srcBase.filter(x => x.kind === 'package').length,
-    code: srcBase.filter(x => x.kind === 'code').length,
-    doc: srcBase.filter(x => x.kind === 'doc').length,
-    other: srcBase.filter(x => x.kind === 'other').length
-  };
+  const counts = stats.kindCounts;
   const defs = [['all', 'tabAll'], ['image', 'tabImage'], ['package', 'tabPackage'], ['code', 'tabCode'], ['doc', 'tabDoc']];
   if (hasMediaAny || counts.media > 0) defs.splice(2, 0, ['media', 'tabMedia']);
   if (hasOtherAny || counts.other > 0) defs.push(['other', 'tabOther']);
@@ -630,7 +619,7 @@ function renderItems() {
   }
 
   grid.replaceChildren();
-  const shown = getFiltered();
+  const shown = sortItemsList(stats.shown, state.sortMode);
   if (!shown.length) {
     const e = document.createElement('div');
     e.className = 'empty';
