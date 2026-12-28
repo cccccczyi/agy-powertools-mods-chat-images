@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderAuxPaneHtml } from '../sidecars/chat_images/lib/aux-html.mjs';
-import { isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
+import { buildMountProbeScript, isChatTargetUrl } from '../sidecars/chat_images/lib/cdp.mjs';
 import {
   activeFilterCount,
   buildSharedUiScript,
@@ -12,6 +12,7 @@ import {
   filterItemsList,
   flipSortMode,
   folderLabel,
+  formatPathsText,
   isEditableTarget,
   PLUGIN_VERSION,
   SHARED_I18N,
@@ -497,11 +498,45 @@ test('extractTranscriptData streams >16MB logs, appends incrementally, and recov
   }
 });
 
-test('cdp caches inject script and drawer open reuses short-lived scan cache', () => {
+test('cdp uses lightweight mount probe before sending cached inject script and drawer reuses cache', () => {
   const cdpSrc = readFileSync(new URL('../sidecars/chat_images/lib/cdp.mjs', import.meta.url), 'utf8');
+  assert.ok(cdpSrc.includes('cachedProbeScript'));
   assert.ok(cdpSrc.includes('cachedInjectScript'));
+  assert.ok(cdpSrc.includes("if (probe === 'ok') continue;"));
+  const probe = buildMountProbeScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  assert.ok(probe.length < 512);
+  let ensured = 0;
+  const runProbe = (win) => new Function('window', `return ${probe}`)(win);
+  assert.equal(runProbe({}), 'need');
+  assert.equal(runProbe({ __ptmodChatImagesState: { active: true, apiBase: 'http://127.0.0.1:12345', token: 'abc', version: '0.0.0' } }), 'need');
+  assert.equal(runProbe({
+    __ptmodChatImagesState: {
+      active: true,
+      apiBase: 'http://127.0.0.1:12345',
+      token: 'abc',
+      version: PLUGIN_VERSION,
+      ensureMounted: () => { ensured += 1; }
+    }
+  }), 'ok');
+  assert.equal(ensured, 1);
+
   const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
   assert.ok(injectScript.includes('async function fetchImages(forceRender = false, forceFresh = false)'));
   assert.ok(injectScript.includes('fetchImages(true, true)'));
   assert.ok(injectScript.includes("forceFresh ? '&fresh=1' : ''"));
+  assert.ok(injectScript.includes('ptmod-ci-copyall'));
+  const auxHtml = renderAuxPaneHtml({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  assert.ok(auxHtml.includes('id="copyAllBtn"'));
+});
+
+test('formatPathsText deduplicates entries and preserves displayPath -> relPath -> name fallback', () => {
+  assert.equal(formatPathsText([]), '');
+  assert.equal(formatPathsText([
+    { displayPath: 'C:\\a\\one.ts', relPath: 'one.ts', name: 'one.ts' },
+    { displayPath: 'C:\\a\\one.ts', relPath: 'dup.ts', name: 'dup.ts' },
+    { displayPath: '', relPath: 'scratch/two.ps1', name: 'two.ps1' },
+    { displayPath: '', relPath: '', name: 'dom-shot.png' },
+    { displayPath: '   ', relPath: '', name: '' }
+  ]), 'C:\\a\\one.ts\nscratch/two.ps1\ndom-shot.png');
+  assert.ok(buildSharedUiScript().includes('function formatPathsText('));
 });
