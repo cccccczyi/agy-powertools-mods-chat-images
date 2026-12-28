@@ -197,6 +197,9 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       '.ptmod-ci-pvtoggle{border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:var(--muted-foreground,#94a3b8);border-radius:999px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;}',
       '.ptmod-ci-pvtoggle:hover{border-color:var(--primary,#3b82f6);color:var(--foreground,#f1f5f9);}',
       '.ptmod-ci-pvtoggle[data-active="1"]{background:var(--primary,#3b82f6);border-color:var(--primary,#3b82f6);color:#fff;}',
+      '.ptmod-ci-fstat-wrap{display:inline-flex;align-items:center;gap:6px;min-width:0;}',
+      '.ptmod-ci-copyall{border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:var(--muted-foreground,#94a3b8);border-radius:999px;padding:2px 8px;font:inherit;font-size:10.5px;cursor:pointer;white-space:nowrap;}',
+      '.ptmod-ci-copyall:hover{border-color:var(--primary,#3b82f6);color:var(--foreground,#f1f5f9);}',
       '.ptmod-ci-fstat{font-size:11px;color:var(--muted-foreground,#94a3b8);white-space:nowrap;}',
       '.ptmod-ci-chips{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:5px;padding:6px 12px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.08));}',
       '.ptmod-ci-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--primary,#3b82f6) 45%,var(--border,rgba(255,255,255,.14)));background:color-mix(in srgb,var(--primary,#3b82f6) 14%,transparent);color:var(--foreground,#f1f5f9);font:inherit;font-size:10.5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
@@ -1084,6 +1087,12 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       pvBtn.textContent = tr('previewOnly') + ' (' + stats.pvCount + ')';
       pvBtn.setAttribute('data-active', state.previewOnly ? '1' : '0');
     }
+    const copyAllBtn = drawer.querySelector('.ptmod-ci-copyall');
+    if (copyAllBtn) {
+      copyAllBtn.textContent = tr('copyAllPaths');
+      copyAllBtn.title = tr('copyAllPathsTip');
+      copyAllBtn.style.display = shownCount > 0 ? '' : 'none';
+    }
     const fStat = drawer.querySelector('.ptmod-ci-fstat');
     if (fStat) {
       fStat.textContent = totalActive > 0
@@ -1255,10 +1264,24 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       pvBtn.type = 'button';
       pvBtn.className = 'ptmod-ci-pvtoggle';
       pvBtn.addEventListener('click', () => { state.previewOnly = !state.previewOnly; const next = updateFilterChrome(); renderBodyOnly(next?.shown); });
+      const fStatWrap = document.createElement('div');
+      fStatWrap.className = 'ptmod-ci-fstat-wrap';
+      const copyAllBtn = document.createElement('button');
+      copyAllBtn.type = 'button';
+      copyAllBtn.className = 'ptmod-ci-copyall';
+      copyAllBtn.style.display = 'none';
+      copyAllBtn.addEventListener('click', () => {
+        const txt = formatPathsText(filteredItems());
+        if (!txt) return;
+        const n = txt.split('\\n').length;
+        void copyText(txt, tr('copiedAllPaths', { n }));
+      });
       const fStat = document.createElement('span');
       fStat.className = 'ptmod-ci-fstat';
+      fStatWrap.appendChild(copyAllBtn);
+      fStatWrap.appendChild(fStat);
       fFoot.appendChild(pvBtn);
-      fFoot.appendChild(fStat);
+      fFoot.appendChild(fStatWrap);
       filtersBox.appendChild(fGrid);
       filtersBox.appendChild(fFoot);
       drawer.appendChild(filtersBox);
