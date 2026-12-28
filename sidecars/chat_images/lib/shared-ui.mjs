@@ -62,6 +62,9 @@ export const SHARED_I18N = {
     emptyFiltered: '当前筛选条件下无匹配文件。',
     copiedPath: '已复制文件路径',
     copiedText: '已复制源码内容',
+    copyAllPaths: '复制全部路径',
+    copyAllPathsTip: '复制当前筛选结果的全部文件路径',
+    copiedAllPaths: '已复制 {n} 条路径',
     copyFail: '复制失败',
     lbPrev: '上一张',
     lbNext: '下一张',
@@ -125,6 +128,9 @@ export const SHARED_I18N = {
     emptyFiltered: 'No files match the active filters.',
     copiedPath: 'File path copied',
     copiedText: 'Source copied',
+    copyAllPaths: 'Copy paths',
+    copyAllPathsTip: 'Copy all filtered file paths',
+    copiedAllPaths: 'Copied {n} path(s)',
     copyFail: 'Copy failed',
     lbPrev: 'Prev',
     lbNext: 'Next',
@@ -472,6 +478,19 @@ function filterItemsList(items, criteria, skipKey, convRootText) {
   });
 }
 
+function formatPathsText(list) {
+  const seen = new Set();
+  const out = [];
+  if (!Array.isArray(list)) return '';
+  for (const item of list) {
+    const val = String(item?.displayPath || item?.relPath || item?.name || '').trim();
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    out.push(val);
+  }
+  return out.join('\n');
+}
+
 const SHARED_RUNTIME_FNS = [
   translateKey,
   fmtSize,
@@ -496,7 +515,8 @@ const SHARED_RUNTIME_FNS = [
   populateFacetCounts,
   appendHighlightedText,
   readBoolStorage,
-  readLangStorage
+  readLangStorage,
+  formatPathsText
 ];
 
 export function buildSharedUiScript() {
@@ -527,5 +547,6 @@ export {
   populateFacetCounts,
   appendHighlightedText,
   readBoolStorage,
-  readLangStorage
+  readLangStorage,
+  formatPathsText
 };
