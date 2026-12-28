@@ -85,6 +85,9 @@ select{flex:1;min-width:130px;max-width:100%;}
 .pvtoggle{border-radius:999px;padding:2px 9px;font-size:11px;background:transparent;color:var(--muted);white-space:nowrap;}
 .pvtoggle:hover{border-color:var(--primary);color:var(--fg);}
 .pvtoggle[data-active="1"]{background:var(--primary);border-color:var(--primary);color:#fff;}
+.fstat-wrap{display:inline-flex;align-items:center;gap:6px;min-width:0;}
+.copyall{border-radius:999px;padding:2px 8px;font-size:10.5px;background:transparent;color:var(--muted);white-space:nowrap;}
+.copyall:hover{border-color:var(--primary);color:var(--fg);}
 .fstat{font-size:11px;color:var(--muted);white-space:nowrap;}
 .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
 .chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 7px;border-radius:999px;font-size:10.5px;border:1px solid color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -172,7 +175,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:2px;padding:0 1
   </div>
   <div class="filters-foot">
     <button id="pvToggle" class="pvtoggle" type="button">仅可预览</button>
-    <span id="fStat" class="fstat"></span>
+    <div class="fstat-wrap">
+      <button id="copyAllBtn" class="copyall" type="button" style="display:none">复制全部路径</button>
+      <span id="fStat" class="fstat"></span>
+    </div>
   </div>
 </div>
 <div id="chips" class="chips" style="display:none"></div>
@@ -238,6 +244,7 @@ const timeSel = document.getElementById('timeSel');
 const sizeSel = document.getElementById('sizeSel');
 const sortSel = document.getElementById('sortSel');
 const pvToggle = document.getElementById('pvToggle');
+const copyAllBtn = document.getElementById('copyAllBtn');
 const fStat = document.getElementById('fStat');
 const chipsEl = document.getElementById('chips');
 const tabsEl = document.getElementById('tabs');
@@ -572,6 +579,9 @@ function updateFilterChrome() {
 
   pvToggle.textContent = tr('previewOnly') + ' (' + stats.pvCount + ')';
   pvToggle.setAttribute('data-active', state.previewOnly ? '1' : '0');
+  copyAllBtn.textContent = tr('copyAllPaths');
+  copyAllBtn.title = tr('copyAllPathsTip');
+  copyAllBtn.style.display = shownCount > 0 ? '' : 'none';
   fStat.textContent = totalActive > 0
     ? tr('statFiltered', { shown: shownCount, total: totalCount })
     : tr('statTotal', { total: totalCount });
@@ -730,6 +740,12 @@ timeSel.addEventListener('change', () => { state.timeFilter = timeSel.value; ren
 sizeSel.addEventListener('change', () => { state.sizeFilter = sizeSel.value; renderItems(); });
 sortSel.addEventListener('change', () => { state.sortMode = sortSel.value; renderItems(); });
 pvToggle.addEventListener('click', () => { state.previewOnly = !state.previewOnly; renderItems(); });
+copyAllBtn.addEventListener('click', () => {
+  const txt = formatPathsText(getFiltered());
+  if (!txt) return;
+  const n = txt.split('\\n').length;
+  void copyText(txt, tr('copiedAllPaths', { n }));
+});
 searchInp.addEventListener('input', () => { state.search = searchInp.value; renderItems(); });
 convSel.addEventListener('change', () => { void loadItems(); });
 refreshBtn.addEventListener('click', () => { void loadConvs(); });
