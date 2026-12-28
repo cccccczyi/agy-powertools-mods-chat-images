@@ -87,11 +87,17 @@ export function isChatTargetUrl(url) {
   return /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/c\//i.test(String(url || ''));
 }
 
+export function buildMountProbeScript({ apiBase, token, version = PLUGIN_VERSION }) {
+  const cfg = JSON.stringify({ apiBase, token, version });
+  return `(()=>{const c=${cfg},s=window.__ptmodChatImagesState;if(s&&s.active&&s.apiBase===c.apiBase&&s.token===c.token&&s.version===c.version){if(typeof s.ensureMounted==='function')s.ensureMounted();return'ok';}return'need';})()`;
+}
+
 export function createCdpInjector({ apiBase, token, version = PLUGIN_VERSION }) {
   let timer = null;
   let running = false;
   let inFlight = false;
   let lastConnected = false;
+  let cachedProbeScript = '';
   let cachedInjectScript = '';
 
   const tick = async () => {
@@ -110,11 +116,16 @@ export function createCdpInjector({ apiBase, token, version = PLUGIN_VERSION }) 
         t => t && t.type === 'page' && t.webSocketDebuggerUrl && isChatTargetUrl(t.url)
       );
       if (!chatPages.length) return;
-      if (!cachedInjectScript) {
-        cachedInjectScript = buildInjectScript({ apiBase, token, version });
+      if (!cachedProbeScript) {
+        cachedProbeScript = buildMountProbeScript({ apiBase, token, version });
       }
       for (const page of chatPages) {
         try {
+          const probe = await evalOnTarget(page.webSocketDebuggerUrl, cachedProbeScript);
+          if (probe === 'ok') continue;
+          if (!cachedInjectScript) {
+            cachedInjectScript = buildInjectScript({ apiBase, token, version });
+          }
           await evalOnTarget(page.webSocketDebuggerUrl, cachedInjectScript);
         } catch {}
       }
