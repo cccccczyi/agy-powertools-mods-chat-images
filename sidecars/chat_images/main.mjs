@@ -122,8 +122,12 @@ export function startLocalApiServer(getCdp, opts = {}) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/conversations') {
-        const conversations = listRecentImageConversations();
-        sendJson(res, 200, { ok: true, conversations, cdpConnected: Boolean(getCdp()?.isConnected()) }, origin);
+        const rawLimit = Number(url.searchParams.get('limit') || 24);
+        const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 24;
+        const found = listRecentImageConversations({ limit: limit + 1 });
+        const hasMore = found.length > limit;
+        const conversations = hasMore ? found.slice(0, limit) : found;
+        sendJson(res, 200, { ok: true, conversations, hasMore, cdpConnected: Boolean(getCdp()?.isConnected()) }, origin);
         return;
       }
 
@@ -222,12 +226,13 @@ export function startLocalApiServer(getCdp, opts = {}) {
       if (req.method === 'GET' && url.pathname === '/api/preview') {
         const cid = String(url.searchParams.get('cid') || '').trim();
         const id = String(url.searchParams.get('id') || '').trim();
+        const tail = url.searchParams.get('tail') === '1';
         const item = resolveAuthorizedResource(cid, id);
         if (!item || !item.previewable) {
           sendJson(res, 404, { ok: false, error: 'Preview unavailable' }, origin);
           return;
         }
-        const preview = readSafeTextPreview(item.absPath);
+        const preview = readSafeTextPreview(item.absPath, undefined, { tail });
         sendJson(res, (preview.ok || preview.binary) ? 200 : 500, {
           ...preview,
           name: item.name,

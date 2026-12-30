@@ -6,6 +6,7 @@ export const PLUGIN_VERSION = JSON.parse(
 
 export const LANG_STORAGE_KEY = 'ptmod-ci-lang';
 export const FILTERS_OPEN_KEY = 'ptmod-ci-filters-open';
+export const SORT_MODE_KEY = 'ptmod-ci-sort-mode';
 
 export const SHARED_I18N = {
   zh: {
@@ -72,7 +73,11 @@ export const SHARED_I18N = {
     pvMatches: '{n} 处匹配',
     pvNoMatch: '无匹配行',
     pvCopyBody: '复制内容',
-    pvCopyPath: '复制路径'
+    pvCopyPath: '复制路径',
+    pvViewTail: '看末尾',
+    pvViewHead: '看开头',
+    mediaSpeedTip: '播放倍速',
+    imgLoadFail: '图片加载失败'
   },
   en: {
     sortTimeDesc: 'Newest',
@@ -138,7 +143,11 @@ export const SHARED_I18N = {
     pvMatches: '{n} match(es)',
     pvNoMatch: 'No matching lines',
     pvCopyBody: 'Copy Text',
-    pvCopyPath: 'Copy Path'
+    pvCopyPath: 'Copy Path',
+    pvViewTail: 'Tail 256 KB',
+    pvViewHead: 'Head 256 KB',
+    mediaSpeedTip: 'Playback speed',
+    imgLoadFail: 'Image failed to load'
   }
 };
 
@@ -459,6 +468,15 @@ function readLangStorage(key) {
   return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
+function readSortStorage(key) {
+  const valid = ['time_desc', 'time_asc', 'name_asc', 'name_desc', 'size_desc', 'size_asc'];
+  try {
+    const v = localStorage.getItem(key);
+    if (valid.includes(v)) return v;
+  } catch {}
+  return 'time_desc';
+}
+
 function filterItemsList(items, criteria, skipKey, convRootText) {
   const parsed = skipKey === 'search' ? { inc: [], exc: [] } : parseSearchQuery(criteria.search);
   const nowMs = Date.now();
@@ -516,6 +534,7 @@ const SHARED_RUNTIME_FNS = [
   appendHighlightedText,
   readBoolStorage,
   readLangStorage,
+  readSortStorage,
   formatPathsText
 ];
 
@@ -548,5 +567,6 @@ export {
   appendHighlightedText,
   readBoolStorage,
   readLangStorage,
+  readSortStorage,
   formatPathsText
 };

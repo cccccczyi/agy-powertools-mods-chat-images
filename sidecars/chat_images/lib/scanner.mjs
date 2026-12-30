@@ -529,28 +529,41 @@ function trimIncompleteUtf8Tail(buf) {
   return (buf.length - i) < need ? buf.subarray(0, i) : buf;
 }
 
-export function readSafeTextPreview(absPath, maxBytes = 256 * 1024) {
+function trimIncompleteUtf8Head(buf) {
+  let i = 0;
+  let skipped = 0;
+  while (i < buf.length && skipped < 3 && (buf[i] & 0xc0) === 0x80) {
+    i += 1;
+    skipped += 1;
+  }
+  return i > 0 ? buf.subarray(i) : buf;
+}
+
+export function readSafeTextPreview(absPath, maxBytes = 256 * 1024, opts = {}) {
   try {
     const st = statSync(absPath);
     if (!st.isFile()) return { ok: false, error: '不是有效文件' };
     const readLen = Math.min(st.size, maxBytes);
+    const truncated = st.size > maxBytes;
+    const useTail = Boolean(opts?.tail && truncated);
+    const offset = useTail ? Math.max(0, st.size - readLen) : 0;
     const fd = openSync(absPath, 'r');
     const buf = Buffer.alloc(readLen);
     try {
-      readSync(fd, buf, 0, readLen, 0);
+      readSync(fd, buf, 0, readLen, offset);
     } finally {
       closeSync(fd);
     }
     if (buf.includes(0)) {
       return { ok: false, binary: true, error: 'BINARY_FILE', size: st.size };
     }
-    const truncated = st.size > maxBytes;
-    const safeBuf = truncated ? trimIncompleteUtf8Tail(buf) : buf;
+    const safeBuf = truncated ? (useTail ? trimIncompleteUtf8Head(buf) : trimIncompleteUtf8Tail(buf)) : buf;
     const text = safeBuf.toString('utf8');
     return {
       ok: true,
       text,
       truncated,
+      tail: useTail,
       size: st.size
     };
   } catch (err) {
