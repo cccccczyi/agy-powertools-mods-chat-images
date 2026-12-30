@@ -15,7 +15,9 @@ import {
   formatPathsText,
   isEditableTarget,
   PLUGIN_VERSION,
+  readSortStorage,
   SHARED_I18N,
+  SORT_MODE_KEY,
   sortItemsList
 } from '../sidecars/chat_images/lib/shared-ui.mjs';
 import { buildInjectScript } from '../sidecars/chat_images/lib/ui-inject.mjs';
@@ -539,4 +541,100 @@ test('formatPathsText deduplicates entries and preserves displayPath -> relPath 
     { displayPath: '   ', relPath: '', name: '' }
   ]), 'C:\\a\\one.ts\nscratch/two.ps1\ndom-shot.png');
   assert.ok(buildSharedUiScript().includes('function formatPathsText('));
+});
+
+test('readSafeTextPreview supports tail reads without split UTF-8 leading bytes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-tail-'));
+  try {
+    const f = join(root, 'big.log');
+    writeFileSync(f, '头部中文abc尾', 'utf8');
+    const full = readFileSync(f);
+    // Cut right inside the multi-byte UTF-8 sequence for '文' or '尾'
+    const tailRes = readSafeTextPreview(f, 5, { tail: true });
+    assert.equal(tailRes.ok, true);
+    assert.equal(tailRes.truncated, true);
+    assert.equal(tailRes.tail, true);
+    assert.equal(tailRes.text.includes('\uFFFD'), false);
+    assert.ok(tailRes.text.endsWith('尾'));
+    assert.ok(full.length > 5);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('/api/conversations supports limit/hasMore and /api/preview supports tail=1', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-ux-http-'));
+  const prevAppData = process.env.ANTIGRAVITY_APP_DATA_DIR;
+  const c1 = 'conv-ux-aaaa1111';
+  const c2 = 'conv-ux-bbbb2222';
+  const b1 = join(root, 'brain', c1);
+  const b2 = join(root, 'brain', c2);
+  mkdirSync(b1, { recursive: true });
+  mkdirSync(b2, { recursive: true });
+  const bigText = 'HEAD_MARKER\n' + 'A'.repeat(270 * 1024) + '\nTAIL_MARKER';
+  writeFileSync(join(b1, 'big.log'), bigText, 'utf8');
+  writeFileSync(join(b2, 'note.txt'), 'hello', 'utf8');
+
+  process.env.ANTIGRAVITY_APP_DATA_DIR = root;
+  const token = 'test-token-ux-check';
+  const { server, port } = await startLocalApiServer(() => null, { token });
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const r1 = await (await fetch(`${base}/api/conversations?limit=1&token=${token}`)).json();
+    assert.equal(r1.ok, true);
+    assert.equal(r1.conversations.length, 1);
+    assert.equal(r1.hasMore, true);
+
+    const r2 = await (await fetch(`${base}/api/conversations?limit=10&token=${token}`)).json();
+    assert.equal(r2.conversations.length, 2);
+    assert.equal(r2.hasMore, false);
+
+    const pHead = await (await fetch(`${base}/api/preview?cid=${c1}&id=big.log&token=${token}`)).json();
+    assert.equal(pHead.ok, true);
+    assert.equal(pHead.truncated, true);
+    assert.equal(pHead.tail, false);
+    assert.ok(pHead.text.startsWith('HEAD_MARKER'));
+
+    const pTail = await (await fetch(`${base}/api/preview?cid=${c1}&id=big.log&tail=1&token=${token}`)).json();
+    assert.equal(pTail.ok, true);
+    assert.equal(pTail.truncated, true);
+    assert.equal(pTail.tail, true);
+    assert.ok(pTail.text.endsWith('TAIL_MARKER'));
+  } finally {
+    await new Promise(res => server.close(res));
+    if (prevAppData === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR;
+    else process.env.ANTIGRAVITY_APP_DATA_DIR = prevAppData;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v1.2.7 UX controls persist sortMode, support media speed/keys, image fallback, and CI uses checkout@v7', () => {
+  const prevLs = globalThis.localStorage;
+  try {
+    globalThis.localStorage = { getItem: () => 'size_desc' };
+    assert.equal(readSortStorage(SORT_MODE_KEY), 'size_desc');
+    globalThis.localStorage = { getItem: () => 'invalid_mode' };
+    assert.equal(readSortStorage(SORT_MODE_KEY), 'time_desc');
+  } finally {
+    if (prevLs === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLs;
+  }
+
+  const injectScript = buildInjectScript({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  assert.ok(injectScript.includes('readSortStorage(SORT_MODE_KEY)'));
+  assert.ok(injectScript.includes('ptmod-ci-lb-speed'));
+  assert.ok(injectScript.includes('ptmod-ci-img-err'));
+  assert.ok(injectScript.includes('&tail=1'));
+
+  const auxHtml = renderAuxPaneHtml({ apiBase: 'http://127.0.0.1:12345', token: 'abc', version: PLUGIN_VERSION });
+  assert.ok(auxHtml.includes('id="convSearchInp"'));
+  assert.ok(auxHtml.includes('id="convMoreBtn"'));
+  assert.ok(auxHtml.includes('readSortStorage(SORT_KEY)'));
+  assert.ok(auxHtml.includes('lb-speed'));
+  assert.ok(auxHtml.includes('img-err'));
+  assert.ok(auxHtml.includes('&tail=1'));
+
+  const wf = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.ok(wf.includes('uses: actions/checkout@v7'));
+  assert.equal(wf.includes('uses: actions/checkout@v4'), false);
 });
