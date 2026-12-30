@@ -3,7 +3,8 @@ import {
   FILTERS_OPEN_KEY,
   LANG_STORAGE_KEY,
   mergeI18n,
-  PLUGIN_VERSION
+  PLUGIN_VERSION,
+  SORT_MODE_KEY
 } from './shared-ui.mjs';
 
 const DRAWER_I18N = mergeI18n({
@@ -36,6 +37,7 @@ const DRAWER_I18N = mergeI18n({
     pvReadFail: '读取失败',
     pvLoadFail: '加载失败',
     pvTruncated: '\n\n... [仅预览前 256 KB，UTF-8 安全边界截断]',
+    pvTruncatedTail: '\n\n... [仅预览后 256 KB，UTF-8 安全边界截断]',
     langSwitch: 'EN'
   },
   en: {
@@ -67,6 +69,7 @@ const DRAWER_I18N = mergeI18n({
     pvReadFail: 'Failed to read file',
     pvLoadFail: 'Failed to load preview',
     pvTruncated: '\n\n... [Preview capped at first 256 KB]',
+    pvTruncatedTail: '\n\n... [Preview capped at last 256 KB]',
     langSwitch: '中'
   }
 });
@@ -81,6 +84,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
   const STATE_KEY = '__ptmodChatImagesState';
   const LANG_STORAGE_KEY = ${JSON.stringify(LANG_STORAGE_KEY)};
   const FILTERS_OPEN_KEY = ${JSON.stringify(FILTERS_OPEN_KEY)};
+  const SORT_MODE_KEY = ${JSON.stringify(SORT_MODE_KEY)};
   const I18N = ${i18nJson};
   ${sharedScript}
   const prev = window[STATE_KEY];
@@ -109,7 +113,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     sizeFilter: 'all',
     previewOnly: false,
     search: '',
-    sortMode: 'time_desc',
+    sortMode: readSortStorage(SORT_MODE_KEY),
     filtersOpen: readBoolStorage(FILTERS_OPEN_KEY, true),
     drawerOpen: false,
     lightboxIdx: -1,
@@ -225,6 +229,9 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       '[data-ptmod-theme="light"] .ptmod-ci-ext.media{background:rgba(190,24,93,.12);color:#9d174d;border-color:rgba(190,24,93,.28);}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.doc{background:rgba(5,150,105,.12);color:#065f46;border-color:rgba(5,150,105,.28);}',
       '.ptmod-ci-media-player{max-width:90vw;max-height:76vh;width:min(820px,90vw);border-radius:8px;outline:none;background:#000;}',
+      '.ptmod-ci-lb-speed{border:1px solid var(--border,rgba(255,255,255,.22));background:rgba(255,255,255,.08);color:inherit;border-radius:6px;padding:4px 6px;font-size:11.5px;cursor:pointer;outline:none;}',
+      '.ptmod-ci-img-err{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;padding:8px;box-sizing:border-box;text-align:center;color:var(--muted-foreground,#94a3b8);font-size:10.5px;}',
+      '.ptmod-ci-lb-err{padding:24px 28px;border-radius:10px;background:rgba(20,22,28,.86);border:1px solid rgba(255,255,255,.14);color:#e2e8f0;font-size:13px;}',
       '[data-ptmod-theme="light"] .ptmod-ci-ext.other{background:rgba(71,85,105,.12);color:#334155;border-color:rgba(71,85,105,.26);}',
       '[data-ptmod-theme="light"] .ptmod-ci-srcsel,[data-ptmod-theme="light"] .ptmod-ci-fsel{background:var(--background,#fff);}',
       '[data-ptmod-theme="light"] .ptmod-ci-ftoggle[data-open="1"],[data-ptmod-theme="light"] .ptmod-ci-ftoggle[data-active="1"],[data-ptmod-theme="light"] .ptmod-ci-chip{color:#1e293b;}',
@@ -543,6 +550,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
 
   function flipSortDirection() {
     state.sortMode = flipSortMode(state.sortMode);
+    try { localStorage.setItem(SORT_MODE_KEY, state.sortMode); } catch {}
     const stats = updateFilterChrome();
     renderBodyOnly(stats?.shown);
   }
@@ -600,6 +608,13 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     const lbl = document.createElement('span');
     lbl.textContent = item.name + (item.size ? ' (' + fmtSize(item.size) + ')' : '');
     bar.appendChild(lbl);
+    const speedSel = document.createElement('select');
+    speedSel.className = 'ptmod-ci-lb-speed';
+    speedSel.title = tr('mediaSpeedTip');
+    populateStaticSelect(speedSel, [['0.75', '0.75x'], ['1', '1x'], ['1.25', '1.25x'], ['1.5', '1.5x'], ['2', '2x']], '1');
+    speedSel.addEventListener('click', e => e.stopPropagation());
+    speedSel.addEventListener('change', () => { player.playbackRate = Number(speedSel.value) || 1; });
+    bar.appendChild(speedSel);
     const mkBtn = (txt, fn) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -708,6 +723,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     };
 
     let fullText = tr('pvLoading');
+    let pvTail = false;
     const bar = document.createElement('div');
     bar.className = 'ptmod-ci-pv-bar';
     const filterInp = document.createElement('input');
@@ -726,6 +742,9 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     initPre.textContent = fullText;
     scrollEl.appendChild(initPre);
 
+    const tailBtn = mkBtn(tr('pvViewTail'), () => { void loadPreview(!pvTail); });
+    tailBtn.style.display = 'none';
+    btns.appendChild(tailBtn);
     btns.appendChild(mkBtn(tr('pvCopyBody'), () => { void copyText(fullText, tr('copiedText')); }));
     if (item.displayPath) btns.appendChild(mkBtn(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
     btns.appendChild(mkBtn(tr('lbFolder'), () => { void revealItem(item); }));
@@ -741,22 +760,34 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       renderPreviewText(scrollEl, statEl, fullText, filterInp.value);
     });
 
-    try {
-      const r = await fetch(state.apiBase + '/api/preview?cid=' + encodeURIComponent(state.cid) + '&id=' + encodeURIComponent(item.id) + '&token=' + encodeURIComponent(state.token));
-      const data = await r.json();
-      if (data.ok) {
-        fullText = data.text + (data.truncated ? tr('pvTruncated') : '');
-        renderPreviewText(scrollEl, statEl, fullText, filterInp.value);
-      } else {
-        fullText = data.binary ? tr('pvBinary') : (data.error || tr('pvReadFail'));
+    const loadPreview = async wantTail => {
+      pvTail = Boolean(wantTail);
+      fullText = tr('pvLoading');
+      initPre.textContent = fullText;
+      scrollEl.replaceChildren(initPre);
+      try {
+        const r = await fetch(state.apiBase + '/api/preview?cid=' + encodeURIComponent(state.cid) + '&id=' + encodeURIComponent(item.id) + (pvTail ? '&tail=1' : '') + '&token=' + encodeURIComponent(state.token));
+        const data = await r.json();
+        if (data.ok) {
+          pvTail = Boolean(data.tail);
+          tailBtn.style.display = data.truncated ? '' : 'none';
+          tailBtn.textContent = pvTail ? tr('pvViewHead') : tr('pvViewTail');
+          fullText = data.text + (data.truncated ? (pvTail ? tr('pvTruncatedTail') : tr('pvTruncated')) : '');
+          renderPreviewText(scrollEl, statEl, fullText, filterInp.value);
+        } else {
+          tailBtn.style.display = 'none';
+          fullText = data.binary ? tr('pvBinary') : (data.error || tr('pvReadFail'));
+          initPre.textContent = fullText;
+          scrollEl.replaceChildren(initPre);
+        }
+      } catch {
+        tailBtn.style.display = 'none';
+        fullText = tr('pvLoadFail');
         initPre.textContent = fullText;
         scrollEl.replaceChildren(initPre);
       }
-    } catch {
-      fullText = tr('pvLoadFail');
-      initPre.textContent = fullText;
-      scrollEl.replaceChildren(initPre);
-    }
+    };
+    await loadPreview(false);
   }
 
   function openLightbox(item) {
@@ -792,6 +823,12 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     img.className = 'ptmod-ci-lb-img' + (state.zoomed ? ' zoomed' : '');
     img.src = item.url;
     img.alt = item.name;
+    img.addEventListener('error', () => {
+      const err = document.createElement('div');
+      err.className = 'ptmod-ci-lb-err';
+      err.textContent = tr('imgLoadFail') + ': ' + item.name;
+      stage.replaceChildren(err);
+    });
     img.addEventListener('click', e => {
       e.stopPropagation();
       state.zoomed = !state.zoomed;
@@ -880,6 +917,18 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
         img.loading = 'lazy';
         img.src = item.url;
         img.alt = item.name;
+        img.addEventListener('error', () => {
+          const fb = document.createElement('div');
+          fb.className = 'ptmod-ci-img-err';
+          const ex = document.createElement('span');
+          ex.className = 'ptmod-ci-ext other';
+          ex.textContent = item.ext || 'IMG';
+          const tx = document.createElement('span');
+          tx.textContent = tr('imgLoadFail');
+          fb.appendChild(ex);
+          fb.appendChild(tx);
+          img.replaceWith(fb);
+        });
         wrap.appendChild(img);
 
         const tag = document.createElement('span');
@@ -1257,7 +1306,10 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-foldersel', v => { state.folderFilter = v; }));
       fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-timesel', v => { state.timeFilter = v; }));
       fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-sizesel', v => { state.sizeFilter = v; }));
-      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-sortsel', v => { state.sortMode = v; }));
+      fGrid.appendChild(mkSel('ptmod-ci-fsel ptmod-ci-sortsel', v => {
+        state.sortMode = v;
+        try { localStorage.setItem(SORT_MODE_KEY, state.sortMode); } catch {}
+      }));
       const fFoot = document.createElement('div');
       fFoot.className = 'ptmod-ci-filters-foot';
       const pvBtn = document.createElement('button');
@@ -1417,6 +1469,23 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       if (e.key === 'ArrowRight' && imgList.length) {
         state.lightboxIdx = (state.lightboxIdx + 1) % imgList.length;
         renderLightbox(imgList);
+      }
+      return;
+    }
+    if (state.mediaItem && !isEditableTarget(e.target)) {
+      const mediaEl = document.querySelector('#' + MEDIA_ID + ' video, #' + MEDIA_ID + ' audio');
+      if (mediaEl) {
+        if (e.key === ' ') {
+          e.preventDefault();
+          if (mediaEl.paused) void mediaEl.play(); else mediaEl.pause();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          mediaEl.currentTime = Math.max(0, (mediaEl.currentTime || 0) - 5);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const cap = Number.isFinite(mediaEl.duration) ? mediaEl.duration : Infinity;
+          mediaEl.currentTime = Math.min(cap, (mediaEl.currentTime || 0) + 5);
+        }
       }
     }
   };
