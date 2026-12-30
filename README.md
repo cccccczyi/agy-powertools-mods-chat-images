@@ -76,7 +76,7 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 ### 卸载方式
 
 - 在 Antigravity **Customizations > Installed** 中禁用或卸载 `agy-powertools-mods-chat-images`；或运行：
-  - Windows：`powershell -NoProfile -ExecutionPolicy compat-path -File .\install.ps1 -Mode Uninstall`
+  - Windows：`powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Mode Uninstall`
   - macOS / Linux：`sh ./install.sh --uninstall`
   - 也可直接删除 `~/.gemini/config/plugins/agy-powertools-mods-chat-images/` 与 `~/.gemini/antigravity/plugin_data/agy-powertools-mods-chat-images/` 并重启客户端。
 
@@ -159,7 +159,7 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 - **v1.2.5** (2026-12-26)
   - Streaming and incremental `transcript.jsonl` parsing: lifted the 16 MB hard cutoff using 256 KB newline-aligned byte chunks (safe across UTF-8 boundaries), incrementally appends new lines via prefix and committed-offset validation with clean reset on truncation/replacement, and counts conversation kinds in a single pass.
   - Single-pass facet aggregation and search indexing: added `computeFacetStats` and `populateFacetCounts` in `shared-ui.mjs` so both the top drawer and Aux Pane compute filtered items, source/ext/folder/kind facets, and previewable counts in one pass with lazy non-enumerable lowercase search haystacks (`_hayZh` / `_hayEn`).
-  - Cached injection & drawer scan reuse: `cdp.mjs` caches the generated `buildInjectScript` test-input across 2.5 s ticks, and opening the floating drawer (`btn`, `Alt+I`, `openGallery`) reuses the 2.5 s scan cache while explicit Refresh still sends `fresh=1`.
+  - Cached injection & drawer scan reuse: `cdp.mjs` caches the generated `buildInjectScript` payload across 2.5 s ticks, and opening the floating drawer (`btn`, `Alt+I`, `openGallery`) reuses the 2.5 s scan cache while explicit Refresh still sends `fresh=1`.
 - **v1.2.4** (2026-12-23)
   - Extracted shared UI logic into `sidecars/chat_images/lib/shared-ui.mjs`: unified `SHARED_I18N`, formatting, search/filter/sort/facet helpers, text highlighting, editable-focus checks, and storage helpers between the top drawer and Aux Pane via `buildSharedUiScript()`.
   - Split the Aux Pane HTML renderer into `sidecars/chat_images/lib/aux-html.mjs` with an IIFE-wrapped inline script and reused `{ hasMediaAny, hasOtherAny }` from `updateFilterChrome()`, shrinking `main.mjs` (1208 to 343 lines) and `ui-inject.mjs` (1817 to 1453 lines).
