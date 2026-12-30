@@ -3,7 +3,8 @@ import {
   FILTERS_OPEN_KEY,
   LANG_STORAGE_KEY,
   mergeI18n,
-  PLUGIN_VERSION
+  PLUGIN_VERSION,
+  SORT_MODE_KEY
 } from './shared-ui.mjs';
 
 const AUX_I18N = mergeI18n({
@@ -26,6 +27,10 @@ const AUX_I18N = mergeI18n({
     pvReadFail: '读取失败',
     pvLoadFail: '加载失败',
     pvTruncated: '\n\n... [仅预览前 256 KB]',
+    pvTruncatedTail: '\n\n... [仅预览后 256 KB]',
+    convSearchPh: '筛选会话…',
+    convMore: '加载更多',
+    convEmpty: '无匹配会话',
     unitItems: '项'
   },
   en: {
@@ -47,6 +52,10 @@ const AUX_I18N = mergeI18n({
     pvReadFail: 'Read failed',
     pvLoadFail: 'Load failed',
     pvTruncated: '\n\n... [Capped at first 256 KB]',
+    pvTruncatedTail: '\n\n... [Capped at last 256 KB]',
+    convSearchPh: 'Filter chats…',
+    convMore: 'Load more',
+    convEmpty: 'No matching chats',
     unitItems: ''
   }
 });
@@ -70,6 +79,12 @@ body{padding:12px;background:var(--bg);color:var(--fg);font:12.5px/1.5 system-ui
 .top-acts{display:flex;align-items:center;gap:5px;}
 h1{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .bar{display:flex;gap:6px;margin-bottom:8px;align-items:center;flex-wrap:wrap;}
+.conv-search{flex:0 0 112px;min-width:86px;background:color-mix(in srgb,var(--fg) 4%,transparent);}
+.conv-more{flex:0 0 auto;font-size:11.5px;padding:5px 8px;background:transparent;color:var(--muted);white-space:nowrap;}
+.conv-more:hover{border-color:var(--primary);color:var(--fg);}
+.lb-speed{flex:0 0 auto;min-width:0;width:auto;padding:4px 6px;font-size:11px;background:rgba(255,255,255,.08);color:#f8fafc;border-color:rgba(255,255,255,.2);}
+.img-err{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;padding:8px;text-align:center;color:var(--muted);font-size:10.5px;}
+.lb-err{padding:24px 28px;border-radius:10px;background:rgba(20,22,28,.86);border:1px solid rgba(255,255,255,.14);color:#e2e8f0;font-size:13px;}
 .search-bar{display:flex;gap:6px;margin-bottom:8px;align-items:center;}
 select,button,input{font:inherit;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--fg);padding:5px 8px;}
 button{cursor:pointer}
@@ -157,7 +172,9 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:2px;padding:0 1
   </div>
 </div>
 <div class="bar">
+  <input id="convSearchInp" class="conv-search" type="search" placeholder="筛选会话…">
   <select id="convSel"></select>
+  <button id="convMoreBtn" class="conv-more" type="button" style="display:none">加载更多</button>
 </div>
 <div class="search-bar">
   <input id="searchInp" class="search" type="search" placeholder="搜索名称/路径/扩展名，支持空格与 -排除…">
@@ -190,6 +207,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:2px;padding:0 1
 const CFG = ${cfg};
 const LANG_KEY = ${JSON.stringify(LANG_STORAGE_KEY)};
 const FILTERS_OPEN_KEY = ${JSON.stringify(FILTERS_OPEN_KEY)};
+const SORT_KEY = ${JSON.stringify(SORT_MODE_KEY)};
 const I18N = ${i18nJson};
 ${sharedScript}
 
@@ -204,10 +222,12 @@ const state = {
   sizeFilter: 'all',
   previewOnly: false,
   search: '',
-  sortMode: 'time_desc'
+  sortMode: readSortStorage(SORT_KEY)
 };
 let curItems = [];
 let curConvs = [];
+let convLimit = 24;
+let convHasMore = false;
 let lbIdx = -1;
 let lbZoomed = false;
 let noticeTimer = null;
@@ -232,7 +252,9 @@ const titleTxt = document.getElementById('titleTxt');
 const langBtn = document.getElementById('langBtn');
 const sortBtn = document.getElementById('sortBtn');
 const refreshBtn = document.getElementById('refreshBtn');
+const convSearchInp = document.getElementById('convSearchInp');
 const convSel = document.getElementById('convSel');
+const convMoreBtn = document.getElementById('convMoreBtn');
 const searchInp = document.getElementById('searchInp');
 const filterToggle = document.getElementById('filterToggle');
 const resetBtn = document.getElementById('resetBtn');
@@ -288,6 +310,8 @@ function applyChromeLabels() {
   sortBtn.textContent = sortLabel(state.sortMode, tr);
   sortBtn.title = tr('sortTip');
   refreshBtn.textContent = tr('refresh');
+  convSearchInp.placeholder = tr('convSearchPh');
+  convMoreBtn.textContent = tr('convMore');
   searchInp.placeholder = tr('searchPh');
   filterToggle.title = tr('filterTip');
   resetBtn.textContent = tr('resetFilters');
@@ -298,24 +322,39 @@ function applyChromeLabels() {
 
 function renderConvOptions(preserveCid) {
   const prev = preserveCid || convSel.value;
+  const q = String(convSearchInp.value || '').trim().toLowerCase();
+  const visible = q
+    ? curConvs.filter(c => String(c.title || '').toLowerCase().includes(q) || String(c.cid || '').toLowerCase().includes(q))
+    : curConvs;
   convSel.replaceChildren();
-  for (const c of curConvs) {
-    const opt = document.createElement('option');
-    opt.value = c.cid;
-    const ts = fmtTime(c.latestMtime, false);
-    const labelHead = c.title ? (c.title + ' · ') : '';
-    const countLabel = c.count + tr('unitItems');
-    opt.textContent = labelHead + countLabel + ' (' + c.cid.slice(0, 8) + ') · ' + ts;
-    convSel.appendChild(opt);
+  if (!visible.length) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = tr('convEmpty');
+    emptyOpt.disabled = true;
+    emptyOpt.selected = true;
+    convSel.appendChild(emptyOpt);
+  } else {
+    for (const c of visible) {
+      const opt = document.createElement('option');
+      opt.value = c.cid;
+      const ts = fmtTime(c.latestMtime, false);
+      const labelHead = c.title ? (c.title + ' · ') : '';
+      const countLabel = c.count + tr('unitItems');
+      opt.textContent = labelHead + countLabel + ' (' + c.cid.slice(0, 8) + ') · ' + ts;
+      convSel.appendChild(opt);
+    }
+    if (prev && visible.some(x => x.cid === prev)) convSel.value = prev;
   }
-  if (prev && curConvs.some(x => x.cid === prev)) convSel.value = prev;
+  convMoreBtn.style.display = convHasMore && convLimit < 100 ? '' : 'none';
 }
 
 async function loadConvs() {
   const prev = convSel.value;
-  const r = await fetch(CFG.apiBase + '/api/conversations?token=' + encodeURIComponent(CFG.token));
+  const r = await fetch(CFG.apiBase + '/api/conversations?limit=' + convLimit + '&token=' + encodeURIComponent(CFG.token));
   const data = await r.json();
   curConvs = data.conversations || [];
+  convHasMore = Boolean(data.hasMore);
   renderConvOptions(prev);
   await loadItems();
 }
@@ -365,6 +404,13 @@ function openMediaModal(item) {
   const lbl = document.createElement('span');
   lbl.textContent = item.name + (item.size ? ' (' + fmtSize(item.size) + ')' : '');
   bar.appendChild(lbl);
+  const speedSel = document.createElement('select');
+  speedSel.className = 'lb-speed';
+  speedSel.title = tr('mediaSpeedTip');
+  populateStaticSelect(speedSel, [['0.75', '0.75x'], ['1', '1x'], ['1.25', '1.25x'], ['1.5', '1.5x'], ['2', '2x']], '1');
+  speedSel.addEventListener('click', e => e.stopPropagation());
+  speedSel.addEventListener('change', () => { el.playbackRate = Number(speedSel.value) || 1; });
+  bar.appendChild(speedSel);
   const mk = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', e => { e.stopPropagation(); fn(); }); return b; };
   bar.appendChild(mk(tr('lbJump'), async () => { closeModals(); await doJump(cid, item); }));
   if (item.displayPath) bar.appendChild(mk(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
@@ -395,6 +441,12 @@ function renderLightbox(imgList) {
   img.className = 'lb-img' + (lbZoomed ? ' zoomed' : '');
   img.src = src;
   img.alt = item.name;
+  img.addEventListener('error', () => {
+    const err = document.createElement('div');
+    err.className = 'lb-err';
+    err.textContent = tr('imgLoadFail') + ': ' + item.name;
+    stage.replaceChildren(err);
+  });
   img.addEventListener('click', e => { e.stopPropagation(); lbZoomed = !lbZoomed; img.className = 'lb-img' + (lbZoomed ? ' zoomed' : ''); });
   stage.appendChild(img);
   modal.appendChild(stage);
@@ -478,9 +530,13 @@ async function openPreview(item) {
   hdr.appendChild(left);
 
   let fullText = tr('pvLoading');
+  let pvTail = false;
   const btns = document.createElement('div');
   btns.className = 'pv-hdr-btns';
   const mk = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', fn); return b; };
+  const tailBtn = mk(tr('pvViewTail'), () => { void loadPreview(!pvTail); });
+  tailBtn.style.display = 'none';
+  btns.appendChild(tailBtn);
   btns.appendChild(mk(tr('pvCopyBody'), () => { void copyText(fullText, tr('copiedText')); }));
   if (item.displayPath) btns.appendChild(mk(tr('pvCopyPath'), () => { void copyText(item.displayPath, tr('copiedPath')); }));
   btns.appendChild(mk(tr('lbFolder'), () => { doReveal(cid, item.id); }));
@@ -511,16 +567,34 @@ async function openPreview(item) {
   modal.appendChild(box);
   fInp.addEventListener('input', () => { renderPvBody(scrollEl, stat, fullText, fInp.value); });
 
-  try {
-    const r = await fetch(CFG.apiBase + '/api/preview?cid=' + encodeURIComponent(cid) + '&id=' + encodeURIComponent(item.id) + '&token=' + encodeURIComponent(CFG.token));
-    const d = await r.json();
-    if (d.ok) { fullText = d.text + (d.truncated ? tr('pvTruncated') : ''); renderPvBody(scrollEl, stat, fullText, fInp.value); }
-    else { fullText = d.binary ? tr('pvBinary') : (d.error || tr('pvReadFail')); initPre.textContent = fullText; scrollEl.replaceChildren(initPre); }
-  } catch {
-    fullText = tr('pvLoadFail');
+  const loadPreview = async wantTail => {
+    pvTail = Boolean(wantTail);
+    fullText = tr('pvLoading');
     initPre.textContent = fullText;
     scrollEl.replaceChildren(initPre);
-  }
+    try {
+      const r = await fetch(CFG.apiBase + '/api/preview?cid=' + encodeURIComponent(cid) + '&id=' + encodeURIComponent(item.id) + (pvTail ? '&tail=1' : '') + '&token=' + encodeURIComponent(CFG.token));
+      const d = await r.json();
+      if (d.ok) {
+        pvTail = Boolean(d.tail);
+        tailBtn.style.display = d.truncated ? '' : 'none';
+        tailBtn.textContent = pvTail ? tr('pvViewHead') : tr('pvViewTail');
+        fullText = d.text + (d.truncated ? (pvTail ? tr('pvTruncatedTail') : tr('pvTruncated')) : '');
+        renderPvBody(scrollEl, stat, fullText, fInp.value);
+      } else {
+        tailBtn.style.display = 'none';
+        fullText = d.binary ? tr('pvBinary') : (d.error || tr('pvReadFail'));
+        initPre.textContent = fullText;
+        scrollEl.replaceChildren(initPre);
+      }
+    } catch {
+      tailBtn.style.display = 'none';
+      fullText = tr('pvLoadFail');
+      initPre.textContent = fullText;
+      scrollEl.replaceChildren(initPre);
+    }
+  };
+  await loadPreview(false);
 }
 
 function doReveal(cid, id) {
@@ -659,6 +733,18 @@ function renderItems() {
       const q = item.relPath ? ('&rel=' + encodeURIComponent(item.relPath)) : ('&id=' + encodeURIComponent(item.id));
       img.src = CFG.apiBase + '/api/file?cid=' + encodeURIComponent(cid) + q + '&token=' + encodeURIComponent(CFG.token);
       img.alt = item.name;
+      img.addEventListener('error', () => {
+        const fb = document.createElement('div');
+        fb.className = 'img-err';
+        const ex = document.createElement('span');
+        ex.className = 'ext other';
+        ex.textContent = item.ext || 'IMG';
+        const tx = document.createElement('span');
+        tx.textContent = tr('imgLoadFail');
+        fb.appendChild(ex);
+        fb.appendChild(tx);
+        img.replaceWith(fb);
+      });
       wrap.addEventListener('click', () => {
         lbIdx = Math.max(0, imgList.findIndex(x => x.id === item.id));
         lbZoomed = false;
@@ -712,6 +798,21 @@ document.addEventListener('keydown', e => {
     const imgList = getFiltered().filter(x => x.kind === 'image');
     if (e.key === 'ArrowLeft' && imgList.length) { lbIdx = (lbIdx - 1 + imgList.length) % imgList.length; renderLightbox(imgList); }
     if (e.key === 'ArrowRight' && imgList.length) { lbIdx = (lbIdx + 1) % imgList.length; renderLightbox(imgList); }
+    return;
+  }
+  const mediaEl = document.querySelector('#auxModal video, #auxModal audio');
+  if (mediaEl && !isEditableTarget(e.target)) {
+    if (e.key === ' ') {
+      e.preventDefault();
+      if (mediaEl.paused) void mediaEl.play(); else mediaEl.pause();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      mediaEl.currentTime = Math.max(0, (mediaEl.currentTime || 0) - 5);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const cap = Number.isFinite(mediaEl.duration) ? mediaEl.duration : Infinity;
+      mediaEl.currentTime = Math.min(cap, (mediaEl.currentTime || 0) + 5);
+    }
   }
 });
 
@@ -724,6 +825,7 @@ langBtn.addEventListener('click', () => {
 });
 sortBtn.addEventListener('click', () => {
   state.sortMode = flipSortMode(state.sortMode);
+  try { localStorage.setItem(SORT_KEY, state.sortMode); } catch {}
   applyChromeLabels();
   renderItems();
 });
@@ -738,7 +840,11 @@ extSel.addEventListener('change', () => { state.extFilter = extSel.value; render
 folderSel.addEventListener('change', () => { state.folderFilter = folderSel.value; renderItems(); });
 timeSel.addEventListener('change', () => { state.timeFilter = timeSel.value; renderItems(); });
 sizeSel.addEventListener('change', () => { state.sizeFilter = sizeSel.value; renderItems(); });
-sortSel.addEventListener('change', () => { state.sortMode = sortSel.value; renderItems(); });
+sortSel.addEventListener('change', () => {
+  state.sortMode = sortSel.value;
+  try { localStorage.setItem(SORT_KEY, state.sortMode); } catch {}
+  renderItems();
+});
 pvToggle.addEventListener('click', () => { state.previewOnly = !state.previewOnly; renderItems(); });
 copyAllBtn.addEventListener('click', () => {
   const txt = formatPathsText(getFiltered());
@@ -747,6 +853,11 @@ copyAllBtn.addEventListener('click', () => {
   void copyText(txt, tr('copiedAllPaths', { n }));
 });
 searchInp.addEventListener('input', () => { state.search = searchInp.value; renderItems(); });
+convSearchInp.addEventListener('input', () => { renderConvOptions(); });
+convMoreBtn.addEventListener('click', () => {
+  convLimit = Math.min(convLimit + 24, 100);
+  void loadConvs();
+});
 convSel.addEventListener('change', () => { void loadItems(); });
 refreshBtn.addEventListener('click', () => { void loadConvs(); });
 
