@@ -15,6 +15,7 @@ import {
   formatPathsText,
   isEditableTarget,
   PLUGIN_VERSION,
+  populateFacetCounts,
   readSortStorage,
   SHARED_I18N,
   SORT_MODE_KEY,
@@ -266,7 +267,7 @@ test('shared UI filter, sort, localization, and editable-target helpers behave a
     filter: 'all',
     sourceFilter: 'all',
     extFilter: 'all',
-    folderFilter: 'all',
+    folderFilter: '',
     timeFilter: 'all',
     sizeFilter: 'all',
     previewOnly: false,
@@ -422,7 +423,7 @@ test('computeFacetStats matches single-filter passes and keeps search haystack n
     filter: 'code',
     sourceFilter: 'ref',
     extFilter: 'TS',
-    folderFilter: 'all',
+    folderFilter: '',
     timeFilter: 'all',
     sizeFilter: 'all',
     previewOnly: false
@@ -637,4 +638,78 @@ test('v1.2.7 UX controls persist sortMode, support media speed/keys, image fallb
   const wf = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.ok(wf.includes('uses: actions/checkout@v7'));
   assert.equal(wf.includes('uses: actions/checkout@v4'), false);
+});
+
+test('v1.2.8 blocks secret .env files while allowing safe templates', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ptmod-ci-env-'));
+  try {
+    const cid = 'conv-env-11223344';
+    const brain = join(root, 'brain', cid);
+    const logs = join(brain, '.system_generated', 'logs');
+    const ws = join(root, 'ws');
+    mkdirSync(join(brain, '.user_uploaded'), { recursive: true });
+    mkdirSync(join(brain, 'scratch'), { recursive: true });
+    mkdirSync(logs, { recursive: true });
+    mkdirSync(ws, { recursive: true });
+
+    writeFileSync(join(brain, '.user_uploaded', '.env'), 'SECRET=1');
+    writeFileSync(join(brain, 'scratch', '.env.local'), 'SECRET=2');
+    writeFileSync(join(brain, '.env.production'), 'SECRET=3');
+    writeFileSync(join(brain, '.env.example'), 'PORT=3000');
+    writeFileSync(join(ws, '.env'), 'SECRET=4');
+    writeFileSync(join(ws, '.env.staging'), 'SECRET=5');
+    writeFileSync(join(ws, '.env.sample'), 'TOKEN=');
+    writeFileSync(join(ws, '.gitignore'), 'node_modules/');
+
+    const logLine = JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      created_at: '2027-01-02T01:00:00Z',
+      tool_calls: [{
+        name: 'batch',
+        args: { paths: [join(ws, '.env'), join(ws, '.env.staging'), join(ws, '.env.sample'), join(ws, '.gitignore')] }
+      }]
+    });
+    writeFileSync(join(logs, 'transcript.jsonl'), logLine, 'utf8');
+
+    const env = { ANTIGRAVITY_APP_DATA_DIR: root };
+    const names = scanConversationResources(cid, { env, forceFresh: true }).map(x => x.name).sort();
+    assert.deepEqual(names, ['.env.example', '.env.sample', '.gitignore']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v1.2.8 folderFilter empty sentinel isolates literal "all" folder and installers clean destination', () => {
+  const now = Date.now();
+  const items = [
+    { id: '1', name: 'a.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: 'all', relPath: '', displayPath: 'C:/p/all/a.ts', previewable: true, size: 100, mtimeMs: now, sortTimeMs: now },
+    { id: '2', name: 'b.ts', ext: 'TS', kind: 'code', source: 'ref', folderHint: 'src', relPath: '', displayPath: 'C:/p/src/b.ts', previewable: true, size: 100, mtimeMs: now, sortTimeMs: now }
+  ];
+  const base = { lang: 'en', search: '', filter: 'all', sourceFilter: 'all', extFilter: 'all', folderFilter: '', timeFilter: 'all', sizeFilter: 'all', previewOnly: false };
+  assert.equal(activeFilterCount(base, true, true), 0);
+  assert.equal(filterItemsList(items, base, '', 'Conv root').length, 2);
+  const onlyAllDir = { ...base, folderFilter: 'all' };
+  assert.equal(activeFilterCount(onlyAllDir, true, true), 1);
+  assert.deepEqual(filterItemsList(items, onlyAllDir, '', 'Conv root').map(x => x.id), ['1']);
+  assert.deepEqual(computeFacetStats(items, onlyAllDir, 'Conv root').shown.map(x => x.id), ['1']);
+
+  const prevDoc = globalThis.document;
+  try {
+    const children = [];
+    globalThis.document = { createElement: () => ({ value: '', textContent: '' }) };
+    const sel = { value: 'unset', replaceChildren: () => { children.length = 0; }, appendChild: el => { children.push(el); } };
+    populateFacetCounts(sel, 'All folders', new Map([['all', 1], ['src', 1]]), v => v, '', '');
+    assert.equal(children[0].value, '');
+    assert.equal(children[0].textContent, 'All folders');
+    assert.equal(children.some(o => o.value === 'all' && o.textContent === 'all (1)'), true);
+    assert.equal(sel.value, '');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  const ps1 = readFileSync(new URL('../install.ps1', import.meta.url), 'utf8');
+  assert.ok(ps1.includes('Remove-Item -LiteralPath $dst -Recurse -Force'));
+  const sh = readFileSync(new URL('../install.sh', import.meta.url), 'utf8');
+  assert.ok(sh.includes('rm -rf "${TARGET_DIR:?}/${item}"'));
 });
