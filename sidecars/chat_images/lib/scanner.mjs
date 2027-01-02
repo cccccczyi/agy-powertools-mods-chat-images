@@ -14,7 +14,13 @@ const CODE_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|py|pyw|go|rs|java|kt|kts|c|cc|cp
 const CODE_NAME_RE = /^(?:dockerfile|makefile|containerfile|jenkinsfile|procfile|vagrantfile|cmakelists\.txt|gemfile|rakefile)$/i;
 const DOC_EXT_RE = /\.(?:md|mdx|txt|log|csv|tsv|rst|adoc|tex|org|srt|vtt|ass|pdf|doc|docx|xls|xlsx|ppt|pptx|wps|et|dps|rtf|odt|ods|odp|pages|numbers|key|epub|mobi|azw3|djvu)$/i;
 const KEEP_OTHER_EXT_RE = /\.(?:so|dll|sys|dex|odex|vdex|elf|pdb|class|idsig|jks|keystore|bks|bin|dat|img|ttf|otf|woff|woff2|ttc|db|sqlite|sqlite3|pb|parquet|onnx|safetensors|gguf|pt|pth|tif|tiff|heic|heif|psd|raw)$/i;
-const ALLOW_DOTFILES = new Set(['.gitignore', '.gitattributes', '.editorconfig', '.env', '.env.example', '.env.local']);
+const ALLOW_DOTFILES = new Set(['.gitignore', '.gitattributes', '.editorconfig', '.env.example', '.env.sample', '.env.template', '.env.dist']);
+const SAFE_ENV_TEMPLATES = new Set(['.env.example', '.env.sample', '.env.template', '.env.dist']);
+
+function isBlockedEnvFile(name) {
+  const low = String(name || '').toLowerCase();
+  return (low === '.env' || low.startsWith('.env.')) && !SAFE_ENV_TEMPLATES.has(low);
+}
 
 const SKIP_DIRS = new Set([
   '.system_generated',
@@ -94,7 +100,7 @@ export function classifyResourceKind(filePath) {
   if (IMAGE_EXT_RE.test(name)) return 'image';
   if (MEDIA_EXT_RE.test(name)) return 'media';
   if (PACKAGE_EXT_RE.test(name)) return 'package';
-  if (CODE_EXT_RE.test(name) || CODE_NAME_RE.test(name)) return 'code';
+  if (CODE_EXT_RE.test(name) || CODE_NAME_RE.test(name) || SAFE_ENV_TEMPLATES.has(name.toLowerCase())) return 'code';
   if (DOC_EXT_RE.test(name)) return 'doc';
   return 'other';
 }
@@ -182,6 +188,7 @@ function shouldSkipPath(absPath) {
   if (norm.includes('/scratch/') && norm.includes('/extracted/')) return true;
   if (/^[a-z]:\/windows\//i.test(norm) || /^[a-z]:\/program files(?: \(x86\))?\//i.test(norm)) return true;
   const base = basename(absPath).toLowerCase();
+  if (isBlockedEnvFile(base)) return true;
   if (base === 'sidecar.pid' || base.endsWith('.metadata.json') || base.includes('.resolved')) return true;
   return false;
 }
@@ -429,6 +436,7 @@ export function scanConversationResources(cid, opts = {}) {
     try { st = statSync(abs); } catch { return; }
     if (!st.isFile()) return;
     const name = basename(abs);
+    if (isBlockedEnvFile(name)) return;
     const kind = classifyResourceKind(name);
     if (kind === 'other' && source === 'ref' && !KEEP_OTHER_EXT_RE.test(name)) return;
     if (name.startsWith('.') && source !== 'upload' && !ALLOW_DOTFILES.has(name.toLowerCase())) return;

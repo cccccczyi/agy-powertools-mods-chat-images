@@ -22,6 +22,10 @@ $Items = @('plugin.json', 'README.md', 'LICENSE', 'assets', 'sidecars')
 foreach ($item in $Items) {
   $src = Join-Path $SourceDir $item
   if (Test-Path -LiteralPath $src) {
+    $dst = Join-Path $TargetDir $item
+    if (Test-Path -LiteralPath $dst) {
+      Remove-Item -LiteralPath $dst -Recurse -Force
+    }
     Copy-Item -LiteralPath $src -Destination $TargetDir -Recurse -Force
   }
 }

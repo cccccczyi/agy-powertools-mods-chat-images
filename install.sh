@@ -18,6 +18,7 @@ fi
 mkdir -p "$TARGET_DIR"
 for item in plugin.json README.md LICENSE assets sidecars; do
   if [ -e "${SCRIPT_DIR}/${item}" ]; then
+    rm -rf "${TARGET_DIR:?}/${item}"
     cp -R "${SCRIPT_DIR}/${item}" "${TARGET_DIR}/"
   fi
 done

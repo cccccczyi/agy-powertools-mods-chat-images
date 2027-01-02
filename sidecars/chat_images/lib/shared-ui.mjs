@@ -281,7 +281,7 @@ function computeFacetStats(items, criteria, convRootText) {
     if (criteria.sourceFilter !== 'all' && item.source !== criteria.sourceFilter) { fails += 1; failKey = 'source'; }
     if (criteria.filter !== 'all' && item.kind !== criteria.filter) { fails += 1; failKey = 'kind'; }
     if (fails <= 1 && criteria.extFilter !== 'all' && String(item.ext || '') !== criteria.extFilter) { fails += 1; failKey = 'ext'; }
-    if (fails <= 1 && criteria.folderFilter !== 'all' && String(item.folderHint || '') !== criteria.folderFilter) { fails += 1; failKey = 'folder'; }
+    if (fails <= 1 && criteria.folderFilter && String(item.folderHint || '') !== criteria.folderFilter) { fails += 1; failKey = 'folder'; }
     if (fails <= 1 && !itemMatchesTime(item, criteria.timeFilter, nowMs, todayStartMs)) { fails += 1; failKey = 'time'; }
     if (fails <= 1 && !itemMatchesSize(item, criteria.sizeFilter)) { fails += 1; failKey = 'size'; }
     if (fails <= 1 && criteria.previewOnly && !item.previewable) { fails += 1; failKey = 'preview'; }
@@ -332,7 +332,7 @@ function activeFilterCount(criteria, includeSearch, includeKind) {
   if (includeKind && criteria.filter !== 'all') n += 1;
   if (criteria.sourceFilter !== 'all') n += 1;
   if (criteria.extFilter !== 'all') n += 1;
-  if (criteria.folderFilter !== 'all') n += 1;
+  if (criteria.folderFilter) n += 1;
   if (criteria.timeFilter !== 'all') n += 1;
   if (criteria.sizeFilter !== 'all') n += 1;
   if (criteria.previewOnly) n += 1;
@@ -404,14 +404,15 @@ function populateStaticSelect(sel, opts, curVal) {
   sel.value = curVal;
 }
 
-function populateFacetCounts(sel, allText, counts, labelFn, curVal) {
+function populateFacetCounts(sel, allText, counts, labelFn, curVal, allValue) {
+  const allVal = allValue === undefined ? 'all' : allValue;
   const entries = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
   sel.replaceChildren();
   const allOpt = document.createElement('option');
-  allOpt.value = 'all';
+  allOpt.value = allVal;
   allOpt.textContent = allText;
   sel.appendChild(allOpt);
-  if (curVal !== 'all' && !counts.has(curVal)) {
+  if (curVal !== allVal && !counts.has(curVal)) {
     const keepOpt = document.createElement('option');
     keepOpt.value = curVal;
     keepOpt.textContent = labelFn(curVal) + ' (0)';
@@ -487,7 +488,7 @@ function filterItemsList(items, criteria, skipKey, convRootText) {
     if (skipKey !== 'source' && criteria.sourceFilter !== 'all' && item.source !== criteria.sourceFilter) return false;
     if (skipKey !== 'kind' && criteria.filter !== 'all' && item.kind !== criteria.filter) return false;
     if (skipKey !== 'ext' && criteria.extFilter !== 'all' && String(item.ext || '') !== criteria.extFilter) return false;
-    if (skipKey !== 'folder' && criteria.folderFilter !== 'all' && String(item.folderHint || '') !== criteria.folderFilter) return false;
+    if (skipKey !== 'folder' && criteria.folderFilter && String(item.folderHint || '') !== criteria.folderFilter) return false;
     if (skipKey !== 'time' && !itemMatchesTime(item, criteria.timeFilter, nowMs, todayStartMs)) return false;
     if (skipKey !== 'size' && !itemMatchesSize(item, criteria.sizeFilter)) return false;
     if (skipKey !== 'preview' && criteria.previewOnly && !item.previewable) return false;
