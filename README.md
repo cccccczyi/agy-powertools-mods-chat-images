@@ -82,6 +82,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.8**（2027-01-02）
+  - 敏感 `.env` 文件过滤：`scanner.mjs` 新增 `isBlockedEnvFile`，在目录扫描（含上传、产物、临时）与 `transcript.jsonl` 引用提取中统一排除 `.env`、`.env.local`、`.env.production` 等环境密钥文件，保留 `.env.example` / `.env.sample` / `.env.template` / `.env.dist` 模板文件。
+  - 安装脚本复制前清理：`install.ps1` 与 `install.sh` 在复制 `assets`、`sidecars` 及清单文件前先清理对应目标项，避免旧版本残留文件并确保跨平台替换行为一致。
+  - `folderFilter` 哨兵值收敛：`shared-ui.mjs` 的 `populateFacetCounts` 支持可选 `allValue`，顶栏悬浮抽屉与 Aux 侧栏将目录筛选的「全部目录」哨兵由 `'all'` 改为 `''`，防止名为 `all` 的真实目录发生冲突。
 - **v1.2.7**（2026-12-30）
   - 排序偏好持久化：`shared-ui.mjs` 新增 `SORT_MODE_KEY` 与 `readSortStorage`，顶栏悬浮抽屉与 Aux 侧栏自动保存并恢复 6 向排序状态。
   - 代码预览首尾切换与 Aux 会话检索分页：`readSafeTextPreview` 新增 `tail` 选项与 `trimIncompleteUtf8Head`（UTF-8 头部安全边界对齐），`/api/preview?tail=1` 支持大文件「看开头 / 看末尾」一键切换；`/api/conversations?limit=` 返回 `hasMore`，Aux 侧栏新增会话搜索过滤与「加载更多」按钮。
@@ -149,6 +153,10 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.8** (2027-01-02)
+  - Sensitive `.env` filtering: added `isBlockedEnvFile` in `scanner.mjs` to exclude `.env`, `.env.local`, `.env.production`, and other non-template env files across uploads, artifacts, scratch files, and `transcript.jsonl` references while keeping `.env.example`, `.env.sample`, `.env.template`, and `.env.dist`.
+  - Clean-before-copy installers: `install.ps1` and `install.sh` now remove each existing destination item before copying so removed files from older versions do not linger and directory replacement behaves consistently across platforms.
+  - `folderFilter` empty-string sentinel: added an optional `allValue` parameter to `populateFacetCounts` in `shared-ui.mjs` and switched both the top drawer and Aux Pane folder filter sentinel from `'all'` to `''` so a real directory named `all` can be filtered without colliding.
 - **v1.2.7** (2026-12-30)
   - Persistent sort mode: added `SORT_MODE_KEY` and `readSortStorage` in `shared-ui.mjs` so both the top drawer and Aux Pane remember the active 6-mode sort across reloads.
   - Tail preview & Aux conversation search/pagination: added `tail` mode with `trimIncompleteUtf8Head` to `readSafeTextPreview` and `/api/preview?tail=1` so truncated files can toggle between head and tail 256 KB safely; `/api/conversations?limit=` now returns `hasMore`, paired with a conversation filter box and `Load more` button in Aux Pane.

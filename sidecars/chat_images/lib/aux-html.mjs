@@ -217,7 +217,7 @@ const state = {
   filter: 'all',
   sourceFilter: 'all',
   extFilter: 'all',
-  folderFilter: 'all',
+  folderFilter: '',
   timeFilter: 'all',
   sizeFilter: 'all',
   previewOnly: false,
@@ -297,7 +297,7 @@ function resetAllFilters() {
   state.filter = 'all';
   state.sourceFilter = 'all';
   state.extFilter = 'all';
-  state.folderFilter = 'all';
+  state.folderFilter = '';
   state.timeFilter = 'all';
   state.sizeFilter = 'all';
   state.previewOnly = false;
@@ -646,7 +646,7 @@ function updateFilterChrome() {
     ['ref', tr('srcRef') + ' (' + (sCounts.get('ref') || 0) + ')']
   ], state.sourceFilter);
   populateFacetCounts(extSel, tr('extAll'), stats.extCounts, v => v, state.extFilter);
-  populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter);
+  populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter, '');
   timeSel.value = state.timeFilter;
   sizeSel.value = state.sizeFilter;
   sortSel.value = state.sortMode;
@@ -665,7 +665,7 @@ function updateFilterChrome() {
   if (state.filter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(state.filter, tr), () => { state.filter = 'all'; }]);
   if (state.sourceFilter !== 'all') chips.push([tr('chipSrc') + ': ' + srcLabel(state.sourceFilter), () => { state.sourceFilter = 'all'; }]);
   if (state.extFilter !== 'all') chips.push([tr('chipExt') + ': ' + state.extFilter, () => { state.extFilter = 'all'; }]);
-  if (state.folderFilter !== 'all') chips.push([tr('chipFolder') + ': ' + curFolderLabel(state.folderFilter), () => { state.folderFilter = 'all'; }]);
+  if (state.folderFilter) chips.push([tr('chipFolder') + ': ' + curFolderLabel(state.folderFilter), () => { state.folderFilter = ''; }]);
   if (state.timeFilter !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(state.timeFilter, tr), () => { state.timeFilter = 'all'; }]);
   if (state.sizeFilter !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(state.sizeFilter, tr), () => { state.sizeFilter = 'all'; }]);
   if (state.previewOnly) chips.push([tr('previewOnly'), () => { state.previewOnly = false; }]);
