@@ -108,7 +108,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     filter: 'all',
     sourceFilter: 'all',
     extFilter: 'all',
-    folderFilter: 'all',
+    folderFilter: '',
     timeFilter: 'all',
     sizeFilter: 'all',
     previewOnly: false,
@@ -441,7 +441,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       state.filter = 'all';
       state.sourceFilter = 'all';
       state.extFilter = 'all';
-      state.folderFilter = 'all';
+      state.folderFilter = '';
       state.timeFilter = 'all';
       state.sizeFilter = 'all';
       state.previewOnly = false;
@@ -538,7 +538,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     state.filter = 'all';
     state.sourceFilter = 'all';
     state.extFilter = 'all';
-    state.folderFilter = 'all';
+    state.folderFilter = '';
     state.timeFilter = 'all';
     state.sizeFilter = 'all';
     state.previewOnly = false;
@@ -1098,7 +1098,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
     const extSel = drawer.querySelector('.ptmod-ci-extsel');
     if (extSel) populateFacetCounts(extSel, tr('extAll'), stats.extCounts, v => v, state.extFilter);
     const folderSel = drawer.querySelector('.ptmod-ci-foldersel');
-    if (folderSel) populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter);
+    if (folderSel) populateFacetCounts(folderSel, tr('folderAll'), stats.folderCounts, curFolderLabel, state.folderFilter, '');
     const timeSel = drawer.querySelector('.ptmod-ci-timesel');
     if (timeSel) {
       populateStaticSelect(timeSel, [
@@ -1180,7 +1180,7 @@ export function buildInjectScript({ apiBase, token, version = PLUGIN_VERSION }) 
       if (state.filter !== 'all') chips.push([tr('chipKind') + ': ' + kindLabel(state.filter, tr), () => { state.filter = 'all'; }]);
       if (state.sourceFilter !== 'all') chips.push([tr('chipSrc') + ': ' + sourceLabel(state.sourceFilter), () => { state.sourceFilter = 'all'; }]);
       if (state.extFilter !== 'all') chips.push([tr('chipExt') + ': ' + state.extFilter, () => { state.extFilter = 'all'; }]);
-      if (state.folderFilter !== 'all') chips.push([tr('chipFolder') + ': ' + curFolderLabel(state.folderFilter), () => { state.folderFilter = 'all'; }]);
+      if (state.folderFilter) chips.push([tr('chipFolder') + ': ' + curFolderLabel(state.folderFilter), () => { state.folderFilter = ''; }]);
       if (state.timeFilter !== 'all') chips.push([tr('chipTime') + ': ' + timeLabel(state.timeFilter, tr), () => { state.timeFilter = 'all'; }]);
       if (state.sizeFilter !== 'all') chips.push([tr('chipSize') + ': ' + sizeLabel(state.sizeFilter, tr), () => { state.sizeFilter = 'all'; }]);
       if (state.previewOnly) chips.push([tr('previewOnly'), () => { state.previewOnly = false; }]);
