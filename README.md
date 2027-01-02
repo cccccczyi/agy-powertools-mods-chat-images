@@ -82,6 +82,8 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### 更新日志
 
+- **v1.2.9**（2027-01-02）
+  - 热修复 Windows 热升级目录占用问题：`install.ps1` 改为先按相对路径覆盖复制文件、再清理过期文件与空目录，不再对运行中的 `sidecars/chat_images` 工作目录执行整目录 `Remove-Item -Recurse`，确保 Antigravity 运行期间升级插件不中断、不残留旧文件。
 - **v1.2.8**（2027-01-02）
   - 敏感 `.env` 文件过滤：`scanner.mjs` 新增 `isBlockedEnvFile`，在目录扫描（含上传、产物、临时）与 `transcript.jsonl` 引用提取中统一排除 `.env`、`.env.local`、`.env.production` 等环境密钥文件，保留 `.env.example` / `.env.sample` / `.env.template` / `.env.dist` 模板文件。
   - 安装脚本复制前清理：`install.ps1` 与 `install.sh` 在复制 `assets`、`sidecars` 及清单文件前先清理对应目标项，避免旧版本残留文件并确保跨平台替换行为一致。
@@ -153,6 +155,8 @@ agy plugin install https://github.com/cccccczyi/agy-powertools-mods-chat-images
 
 ### Changelog
 
+- **v1.2.9** (2027-01-02)
+  - Windows live-upgrade hotfix: updated `install.ps1` to copy files by relative path first and then prune stale files and empty directories instead of calling `Remove-Item -Recurse` on active directories such as `sidecars/chat_images`, preventing failures when the sidecar holds its working directory open while Antigravity is running.
 - **v1.2.8** (2027-01-02)
   - Sensitive `.env` filtering: added `isBlockedEnvFile` in `scanner.mjs` to exclude `.env`, `.env.local`, `.env.production`, and other non-template env files across uploads, artifacts, scratch files, and `transcript.jsonl` references while keeping `.env.example`, `.env.sample`, `.env.template`, and `.env.dist`.
   - Clean-before-copy installers: `install.ps1` and `install.sh` now remove each existing destination item before copying so removed files from older versions do not linger and directory replacement behaves consistently across platforms.

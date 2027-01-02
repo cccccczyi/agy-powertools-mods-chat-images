@@ -709,7 +709,8 @@ test('v1.2.8 folderFilter empty sentinel isolates literal "all" folder and insta
   }
 
   const ps1 = readFileSync(new URL('../install.ps1', import.meta.url), 'utf8');
-  assert.ok(ps1.includes('Remove-Item -LiteralPath $dst -Recurse -Force'));
+  assert.ok(ps1.includes('Remove-Item -LiteralPath $_.FullName -Force'));
+  assert.equal(ps1.includes('Remove-Item -LiteralPath $dst -Recurse -Force'), false);
   const sh = readFileSync(new URL('../install.sh', import.meta.url), 'utf8');
   assert.ok(sh.includes('rm -rf "${TARGET_DIR:?}/${item}"'));
 });

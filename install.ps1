@@ -21,12 +21,33 @@ New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
 $Items = @('plugin.json', 'README.md', 'LICENSE', 'assets', 'sidecars')
 foreach ($item in $Items) {
   $src = Join-Path $SourceDir $item
-  if (Test-Path -LiteralPath $src) {
-    $dst = Join-Path $TargetDir $item
-    if (Test-Path -LiteralPath $dst) {
-      Remove-Item -LiteralPath $dst -Recurse -Force
+  if (-not (Test-Path -LiteralPath $src)) { continue }
+  $dst = Join-Path $TargetDir $item
+  if (Test-Path -LiteralPath $src -PathType Container) {
+    $srcPrefix = $src.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {
+      $rel = $_.FullName.Substring($srcPrefix.Length)
+      $destFile = Join-Path $dst $rel
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destFile) | Out-Null
+      Copy-Item -LiteralPath $_.FullName -Destination $destFile -Force
     }
-    Copy-Item -LiteralPath $src -Destination $TargetDir -Recurse -Force
+    if (Test-Path -LiteralPath $dst -PathType Container) {
+      $dstPrefix = $dst.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+      Get-ChildItem -LiteralPath $dst -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($dstPrefix.Length)
+        if (-not (Test-Path -LiteralPath (Join-Path $src $rel) -PathType Leaf)) {
+          Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+        }
+      }
+      Get-ChildItem -LiteralPath $dst -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
+        $rel = $_.FullName.Substring($dstPrefix.Length)
+        if (-not (Test-Path -LiteralPath (Join-Path $src $rel) -PathType Container)) {
+          Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+        }
+      }
+    }
+  } else {
+    Copy-Item -LiteralPath $src -Destination $dst -Force
   }
 }
 
